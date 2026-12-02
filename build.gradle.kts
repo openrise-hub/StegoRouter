@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "1.9.25"
+    kotlin("jvm") version "2.5.0"
     application
     id("org.graalvm.buildtools.native") version "0.11.5"
 }
