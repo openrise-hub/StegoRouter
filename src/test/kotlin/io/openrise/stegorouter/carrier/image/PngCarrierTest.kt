@@ -2,13 +2,19 @@ package io.openrise.stegorouter.carrier.image
 
 import io.openrise.stegorouter.carrier.FileType
 import io.openrise.stegorouter.carrier.PayloadCapacityException
+import io.openrise.stegorouter.carrier.PayloadFraming
 import io.openrise.stegorouter.config.ImageStegoConfig
+import io.openrise.stegorouter.crypto.KdfParameters
+import io.openrise.stegorouter.payload.PayloadProcessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
+import javax.imageio.ImageIO
 
 class PngCarrierTest {
     @Test
@@ -20,7 +26,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -33,7 +39,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -46,7 +52,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -59,7 +65,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -69,7 +75,7 @@ class PngCarrierTest {
 
         val capacity = pngCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isEqualTo(100L * 100 * 3 / 8)
+        assertThat(capacity).isEqualTo(100L * 100 * 3 / 8 - PayloadFraming.HEADER_SIZE)
     }
 
     @Test
@@ -80,7 +86,7 @@ class PngCarrierTest {
 
         val capacity = pngCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isEqualTo(100L * 100 * 3 * 2 / 8)
+        assertThat(capacity).isEqualTo(100L * 100 * 3 * 2 / 8 - PayloadFraming.HEADER_SIZE)
     }
 
     @Test
@@ -149,6 +155,64 @@ class PngCarrierTest {
         val pngCarrier = PngCarrier()
         assertThatThrownBy { pngCarrier.extract(output.toByteArray()) }
             .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `full encrypted payload round trip with real filtered ImageIO PNG`() {
+        val image = BufferedImage(48, 48, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 48) {
+            for (x in 0 until 48) {
+                val rgb = ((x * 5) shl 16) or ((y * 5) shl 8) or ((x + y) * 2)
+                image.setRGB(x, y, rgb)
+            }
+        }
+        val baos = ByteArrayOutputStream()
+        ImageIO.write(image, "png", baos)
+        val carrier = baos.toByteArray()
+
+        val password = "png-secret".toCharArray()
+        val secret = "Secret inside filtered PNG!".toByteArray()
+        val prepared = PayloadProcessor.prepare(secret, password, KdfParameters(1024, 1, 1))
+
+        val pngCarrier = PngCarrier(ImageStegoConfig(lsbMode = LsbMode.MATCHING, bitsPerChannel = 2))
+        val embedded = pngCarrier.embed(carrier, prepared)
+        val decoded = ImageIO.read(ByteArrayInputStream(embedded))
+        assertThat(decoded).isNotNull()
+        assertThat(decoded.width).isEqualTo(48)
+        assertThat(decoded.height).isEqualTo(48)
+
+        val extracted = pngCarrier.extract(embedded)
+        val recovered = PayloadProcessor.recover(extracted, password)
+        assertThat(recovered).isEqualTo(secret)
+    }
+
+    @Test
+    fun `reject indexed and interlaced PNGs`() {
+        val pngCarrier = PngCarrier()
+        val indexed = createMinimalPng(10, 10, 3).copyOf()
+        indexed[25] = 3
+        assertThatThrownBy { pngCarrier.calculateCapacity(indexed) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        val interlaced = createMinimalPng(10, 10, 3).copyOf()
+        interlaced[28] = 1
+        assertThatThrownBy { pngCarrier.calculateCapacity(interlaced) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `reject negative PNG chunk length without infinite loop`() {
+        val malformed = createMinimalPng(10, 10, 3).copyOf()
+        writeInt(malformed, 8, -12)
+        val pngCarrier = PngCarrier()
+        assertThatThrownBy { pngCarrier.calculateCapacity(malformed) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `extract from unmodified PNG returns empty byte array`() {
+        val carrier = createMinimalPng(10, 10, 3)
+        assertThat(PngCarrier().extract(carrier)).isEmpty()
     }
 
     private fun createMinimalPng(

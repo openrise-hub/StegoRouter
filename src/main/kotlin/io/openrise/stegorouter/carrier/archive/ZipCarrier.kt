@@ -1,5 +1,6 @@
 package io.openrise.stegorouter.carrier.archive
 
+import io.openrise.stegorouter.carrier.BinaryCodec
 import io.openrise.stegorouter.carrier.BoundaryValidator
 import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
@@ -88,10 +89,10 @@ class ZipCarrier(
         val result = carrier.copyOfRange(0, eocdOffset + 22)
 
         val payloadWithLength = ByteArray(4 + payload.size)
-        writeIntLE(payloadWithLength, 0, payload.size)
+        BinaryCodec.writeIntLE(payloadWithLength, 0, payload.size)
         System.arraycopy(payload, 0, payloadWithLength, 4, payload.size)
 
-        writeShortLE(result, eocdOffset + 20, payloadWithLength.size)
+        BinaryCodec.writeShortLE(result, eocdOffset + 20, payloadWithLength.size)
 
         return result + payloadWithLength
     }
@@ -100,13 +101,13 @@ class ZipCarrier(
         carrier: ByteArray,
         eocdOffset: Int
     ): ByteArray {
-        val commentLength = readShortLE(carrier, eocdOffset + 20)
+        val commentLength = BinaryCodec.readShortLE(carrier, eocdOffset + 20)
         if (commentLength < 4) return ByteArray(0)
 
         val commentStart = eocdOffset + 22
         if (commentStart + 4 > carrier.size) return ByteArray(0)
 
-        val payloadLength = readIntLE(carrier, commentStart)
+        val payloadLength = BinaryCodec.readIntLE(carrier, commentStart)
         if (commentLength < 4 + payloadLength) return ByteArray(0)
 
         return carrier.copyOfRange(commentStart + 4, commentStart + 4 + payloadLength)
@@ -118,12 +119,12 @@ class ZipCarrier(
     ): ByteArray {
         val localHeaderOffset = 0
 
-        val fileNameLength = readShortLE(carrier, localHeaderOffset + 26)
-        val existingExtraFieldLength = readShortLE(carrier, localHeaderOffset + 28)
+        val fileNameLength = BinaryCodec.readShortLE(carrier, localHeaderOffset + 26)
+        val existingExtraFieldLength = BinaryCodec.readShortLE(carrier, localHeaderOffset + 28)
 
         val extraFieldData = ByteArray(4 + 4 + payload.size)
-        writeShortLE(extraFieldData, 0, STEGO_HEADER_ID)
-        writeShortLE(extraFieldData, 2, payload.size)
+        BinaryCodec.writeShortLE(extraFieldData, 0, STEGO_HEADER_ID)
+        BinaryCodec.writeShortLE(extraFieldData, 2, payload.size)
         System.arraycopy(payload, 0, extraFieldData, 4, payload.size)
 
         val newExtraFieldLength = existingExtraFieldLength + extraFieldData.size
@@ -132,7 +133,7 @@ class ZipCarrier(
         result.write(carrier, 0, localHeaderOffset + 28)
 
         val lengthBytes = ByteArray(2)
-        writeShortLE(lengthBytes, 0, newExtraFieldLength)
+        BinaryCodec.writeShortLE(lengthBytes, 0, newExtraFieldLength)
         result.write(lengthBytes)
 
         result.write(carrier, localHeaderOffset + 30, fileNameLength + existingExtraFieldLength)
@@ -150,15 +151,15 @@ class ZipCarrier(
         while (offset < carrier.size - 30) {
             if (!carrier.copyOfRange(offset, offset + 4).contentEquals(ZIP_MAGIC)) break
 
-            val fileNameLength = readShortLE(carrier, offset + 26)
-            val extraFieldLength = readShortLE(carrier, offset + 28)
+            val fileNameLength = BinaryCodec.readShortLE(carrier, offset + 26)
+            val extraFieldLength = BinaryCodec.readShortLE(carrier, offset + 28)
 
             var extraOffset = offset + 30 + fileNameLength
             val extraEnd = extraOffset + extraFieldLength
 
             while (extraOffset < extraEnd - 4) {
-                val headerId = readShortLE(carrier, extraOffset)
-                val dataSize = readShortLE(carrier, extraOffset + 2)
+                val headerId = BinaryCodec.readShortLE(carrier, extraOffset)
+                val dataSize = BinaryCodec.readShortLE(carrier, extraOffset + 2)
 
                 if (headerId == STEGO_HEADER_ID) {
                     return carrier.copyOfRange(extraOffset + 4, extraOffset + 4 + dataSize)
@@ -167,7 +168,7 @@ class ZipCarrier(
                 extraOffset += 4 + dataSize
             }
 
-            val compressedSize = readIntLE(carrier, offset + 18)
+            val compressedSize = BinaryCodec.readIntLE(carrier, offset + 18)
             offset = extraEnd + compressedSize
         }
 
@@ -195,50 +196,14 @@ class ZipCarrier(
         while (offset < carrier.size - 30) {
             if (!carrier.copyOfRange(offset, offset + 4).contentEquals(ZIP_MAGIC)) break
 
-            val extraFieldLength = readShortLE(carrier, offset + 28)
+            val extraFieldLength = BinaryCodec.readShortLE(carrier, offset + 28)
             totalCapacity += 65535 - extraFieldLength
 
-            val fileNameLength = readShortLE(carrier, offset + 26)
-            val compressedSize = readIntLE(carrier, offset + 18)
+            val fileNameLength = BinaryCodec.readShortLE(carrier, offset + 26)
+            val compressedSize = BinaryCodec.readIntLE(carrier, offset + 18)
             offset += 30 + fileNameLength + extraFieldLength + compressedSize
         }
 
         return totalCapacity
-    }
-
-    private fun readIntLE(
-        data: ByteArray,
-        offset: Int
-    ): Int =
-        (data[offset].toInt() and 0xFF) or
-            ((data[offset + 1].toInt() and 0xFF) shl 8) or
-            ((data[offset + 2].toInt() and 0xFF) shl 16) or
-            ((data[offset + 3].toInt() and 0xFF) shl 24)
-
-    private fun readShortLE(
-        data: ByteArray,
-        offset: Int
-    ): Int =
-        (data[offset].toInt() and 0xFF) or
-            ((data[offset + 1].toInt() and 0xFF) shl 8)
-
-    private fun writeIntLE(
-        data: ByteArray,
-        offset: Int,
-        value: Int
-    ) {
-        data[offset] = value.toByte()
-        data[offset + 1] = (value shr 8).toByte()
-        data[offset + 2] = (value shr 16).toByte()
-        data[offset + 3] = (value shr 24).toByte()
-    }
-
-    private fun writeShortLE(
-        data: ByteArray,
-        offset: Int,
-        value: Int
-    ) {
-        data[offset] = value.toByte()
-        data[offset + 1] = (value shr 8).toByte()
     }
 }

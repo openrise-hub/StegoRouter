@@ -1,5 +1,6 @@
 package io.openrise.stegorouter.validation
 
+import io.openrise.stegorouter.carrier.BinaryCodec
 import io.openrise.stegorouter.carrier.FileType
 import io.openrise.stegorouter.routing.UnsupportedFileTypeException
 
@@ -49,50 +50,29 @@ object MagicByteValidator {
         if (data.size < MIN_BMP_SIZE || !matches(data, BMP_MAGIC)) return false
         val reservedZero = data[6].toInt() == 0 && data[7].toInt() == 0 && data[8].toInt() == 0 && data[9].toInt() == 0
         if (!reservedZero) return false
-        val dibHeaderSize = readIntLE(data, 14)
+        val dibHeaderSize = BinaryCodec.readIntLE(data, 14)
         return dibHeaderSize in VALID_BMP_DIB_HEADER_SIZES
     }
 
     private fun isExe(data: ByteArray): Boolean {
         if (data.size < MIN_PE_SIZE || !matches(data, EXE_MAGIC)) return false
-        val peOffset = readIntLE(data, PE_OFFSET_FIELD)
+        val peOffset = BinaryCodec.readIntLE(data, PE_OFFSET_FIELD)
         if (peOffset < MIN_PE_SIZE || peOffset.toLong() + PE_MAGIC.size > data.size.toLong()) {
             return false
         }
-        return matchesAt(data, peOffset, PE_MAGIC)
+        return BinaryCodec.matchesAt(data, peOffset, PE_MAGIC)
     }
 
     private fun matches(
         data: ByteArray,
         magic: ByteArray
-    ): Boolean {
-        if (data.size < magic.size) return false
-        for (i in magic.indices) {
-            if (data[i] != magic[i]) return false
-        }
-        return true
-    }
+    ): Boolean = BinaryCodec.matchesAt(data, 0, magic)
 
     private fun matchesAt(
         data: ByteArray,
         offset: Int,
         magic: ByteArray
-    ): Boolean {
-        if (offset < 0 || offset.toLong() + magic.size > data.size.toLong()) return false
-        for (i in magic.indices) {
-            if (data[offset + i] != magic[i]) return false
-        }
-        return true
-    }
-
-    private fun readIntLE(
-        data: ByteArray,
-        offset: Int
-    ): Int =
-        (data[offset].toInt() and 0xFF) or
-            ((data[offset + 1].toInt() and 0xFF) shl 8) or
-            ((data[offset + 2].toInt() and 0xFF) shl 16) or
-            ((data[offset + 3].toInt() and 0xFF) shl 24)
+    ): Boolean = BinaryCodec.matchesAt(data, offset, magic)
 
     private fun isSvg(data: ByteArray): Boolean {
         val prefixLength = minOf(data.size, SVG_INSPECTION_PREFIX_BYTES)
