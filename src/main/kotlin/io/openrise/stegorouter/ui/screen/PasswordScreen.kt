@@ -14,11 +14,14 @@ import io.openrise.stegorouter.crypto.KeyDerivation
 import io.openrise.stegorouter.ui.AppState
 import io.openrise.stegorouter.ui.Operation
 import io.openrise.stegorouter.ui.ScreenType
+import io.openrise.stegorouter.ui.component.TextInputKeyHandler
+import io.openrise.stegorouter.ui.theme.StegoRouterTheme
 
 class PasswordScreen : Screen {
     private val passwordInputState = TextInputState()
     private val confirmInputState = TextInputState()
     private var confirmMode = false
+    private var errorMessage: String? = null
 
     override fun render(
         frame: Frame,
@@ -30,6 +33,7 @@ class PasswordScreen : Screen {
                 .constraints(
                     Constraint.length(3),
                     Constraint.length(3),
+                    Constraint.length(3),
                     Constraint.min(0),
                     Constraint.length(3)
                 ).split(frame.area())
@@ -37,23 +41,38 @@ class PasswordScreen : Screen {
         val title =
             Paragraph
                 .builder()
-                .text(Text.from("Enter Password"))
+                .block(StegoRouterTheme.panel("Encryption Password", focused = true))
+                .text(Text.from(if (confirmMode) "Confirm Password" else "Enter Password"))
+                .style(StegoRouterTheme.title)
                 .alignment(Alignment.CENTER)
                 .build()
         frame.renderWidget(title, chunks[0])
 
-        val labelText = if (confirmMode) "Confirm Password:" else "Password:"
-        val label =
+        val statusText =
+            errorMessage
+                ?: if (confirmMode) {
+                    "Re-enter the password to confirm"
+                } else {
+                    "Passwords are kept in memory only and wiped after processing"
+                }
+        val status =
             Paragraph
                 .builder()
-                .text(Text.from(labelText))
+                .block(StegoRouterTheme.panel("Status"))
+                .text(Text.from(statusText))
+                .style(if (errorMessage != null) StegoRouterTheme.error else StegoRouterTheme.secondary)
                 .build()
-        frame.renderWidget(label, chunks[1])
+        frame.renderWidget(status, chunks[1])
 
+        val inputTitle = if (confirmMode) "Confirm Password" else "Password"
         val input =
             TextInput
                 .builder()
+                .block(StegoRouterTheme.panel(inputTitle, focused = true))
                 .placeholder("Enter password...")
+                .style(StegoRouterTheme.input)
+                .placeholderStyle(StegoRouterTheme.dim)
+                .cursorStyle(StegoRouterTheme.cursor)
                 .masked()
                 .build()
         frame.renderStatefulWidget(input, chunks[2], if (confirmMode) confirmInputState else passwordInputState)
@@ -61,10 +80,12 @@ class PasswordScreen : Screen {
         val help =
             Paragraph
                 .builder()
+                .block(StegoRouterTheme.panel("Keys"))
                 .text(Text.from("Enter: Continue | Esc: Back"))
+                .style(StegoRouterTheme.footer)
                 .alignment(Alignment.CENTER)
                 .build()
-        frame.renderWidget(help, chunks[3])
+        frame.renderWidget(help, chunks[4])
     }
 
     override fun handleEvent(
@@ -74,50 +95,66 @@ class PasswordScreen : Screen {
     ): AppState {
         if (event !is KeyEvent) return state
 
-        return when {
-            event.isCancel() -> {
-                confirmMode = false
-                passwordInputState.clear()
-                confirmInputState.clear()
-                state.password?.let { KeyDerivation.wipe(it) }
-                val prevScreen =
-                    if (state.operation == Operation.EMBED) {
-                        ScreenType.PAYLOAD_INPUT
-                    } else {
-                        ScreenType.FILE_SELECT
-                    }
-                state.copy(currentScreen = prevScreen, password = null)
-            }
-            event.isSelect() -> {
-                val passwordChars = passwordInputState.text().toCharArray()
-                if (passwordChars.isEmpty()) {
-                    state
-                } else if (state.operation == Operation.EMBED && !confirmMode) {
-                    KeyDerivation.wipe(passwordChars)
-                    confirmMode = true
-                    state
-                } else if (state.operation == Operation.EMBED && confirmMode) {
-                    val confirmChars = confirmInputState.text().toCharArray()
-                    val matched = passwordChars.contentEquals(confirmChars)
-                    KeyDerivation.wipe(confirmChars)
-                    confirmMode = false
-                    passwordInputState.clear()
-                    confirmInputState.clear()
-                    if (matched) {
-                        state.password?.let { KeyDerivation.wipe(it) }
-                        state.copy(password = passwordChars, currentScreen = ScreenType.OUTPUT_NAME)
-                    } else {
-                        KeyDerivation.wipe(passwordChars)
-                        state
-                    }
-                } else {
-                    passwordInputState.clear()
-                    confirmInputState.clear()
-                    state.password?.let { KeyDerivation.wipe(it) }
-                    state.copy(password = passwordChars, currentScreen = ScreenType.PROCESSING)
+        if (event.isCancel()) {
+            resetBuffers()
+            state.password?.let { KeyDerivation.wipe(it) }
+            val prevScreen =
+                when {
+                    state.operation == Operation.EMBED -> ScreenType.PAYLOAD_INPUT
+                    state.batchQueue.isNotEmpty() -> ScreenType.BATCH_QUEUE
+                    else -> ScreenType.FILE_SELECT
                 }
-            }
-            else -> state
+            return state.copy(currentScreen = prevScreen, password = null)
         }
+
+        if (event.isSelect()) {
+            return handleSubmit(state)
+        }
+
+        val activeInput = if (confirmMode) confirmInputState else passwordInputState
+        TextInputKeyHandler.handleKey(event, activeInput)
+        return state
+    }
+
+    private fun handleSubmit(state: AppState): AppState {
+        val passwordChars = passwordInputState.text().toCharArray()
+        if (passwordChars.isEmpty()) {
+            errorMessage = "Password cannot be empty"
+            return state
+        }
+
+        if (state.operation == Operation.EMBED && !confirmMode) {
+            KeyDerivation.wipe(passwordChars)
+            errorMessage = null
+            confirmMode = true
+            return state
+        }
+
+        if (state.operation == Operation.EMBED && confirmMode) {
+            val confirmChars = confirmInputState.text().toCharArray()
+            val matched = passwordChars.contentEquals(confirmChars)
+            KeyDerivation.wipe(confirmChars)
+            resetBuffers()
+            return if (matched) {
+                state.password?.let { KeyDerivation.wipe(it) }
+                val nextScreen = if (state.batchQueue.isNotEmpty()) ScreenType.PROCESSING else ScreenType.OUTPUT_NAME
+                state.copy(password = passwordChars, currentScreen = nextScreen)
+            } else {
+                KeyDerivation.wipe(passwordChars)
+                errorMessage = "Passwords did not match; please try again"
+                state
+            }
+        }
+
+        resetBuffers()
+        state.password?.let { KeyDerivation.wipe(it) }
+        return state.copy(password = passwordChars, currentScreen = ScreenType.PROCESSING)
+    }
+
+    private fun resetBuffers() {
+        confirmMode = false
+        errorMessage = null
+        passwordInputState.clear()
+        confirmInputState.clear()
     }
 }
