@@ -51,4 +51,21 @@ class GzipCompressorTest {
             GzipCompressor.decompress(invalidData)
         }
     }
+
+    @Test
+    fun `decompress bomb exceeding maximum limit throws IllegalArgumentException`() {
+        val bombSource = ByteArray(256 * 1024)
+        val compressedBomb = GzipCompressor.compress(bombSource)
+        assertFailsWith<IllegalArgumentException> {
+            GzipCompressor.decompress(compressedBomb, maxDecompressedBytes = 64 * 1024)
+        }
+    }
+
+    @Test
+    fun `decompress allows payload exactly matching maximum limit`() {
+        val data = ByteArray(1024) { (it % 256).toByte() }
+        val compressed = GzipCompressor.compress(data)
+        val decompressed = GzipCompressor.decompress(compressed, maxDecompressedBytes = 1024)
+        assertContentEquals(data, decompressed)
+    }
 }

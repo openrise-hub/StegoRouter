@@ -1,5 +1,6 @@
 package io.openrise.stegorouter.ui
 
+import io.openrise.stegorouter.crypto.KeyDerivation
 import java.io.File
 
 data class AppState(
@@ -7,13 +8,18 @@ data class AppState(
     val carrierFile: File? = null,
     val payload: ByteArray? = null,
     val payloadSource: PayloadSource = PayloadSource.NONE,
-    val password: String? = null,
+    val password: CharArray? = null,
     val outputFile: File? = null,
     val outputDir: File = File("."),
     val batchQueue: MutableList<BatchItem> = mutableListOf(),
     val currentScreen: ScreenType = ScreenType.MAIN_MENU,
     val lastResult: OperationResult? = null
 ) {
+    fun clearSensitiveData() {
+        password?.let { KeyDerivation.wipe(it) }
+        payload?.let { KeyDerivation.wipe(it) }
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
@@ -29,7 +35,12 @@ data class AppState(
             return false
         }
         if (payloadSource != other.payloadSource) return false
-        if (password != other.password) return false
+        if (password != null) {
+            if (other.password == null) return false
+            if (!password.contentEquals(other.password)) return false
+        } else if (other.password != null) {
+            return false
+        }
         if (outputFile != other.outputFile) return false
         if (outputDir != other.outputDir) return false
         if (batchQueue != other.batchQueue) return false
@@ -44,7 +55,7 @@ data class AppState(
         result = 31 * result + (carrierFile?.hashCode() ?: 0)
         result = 31 * result + (payload?.contentHashCode() ?: 0)
         result = 31 * result + payloadSource.hashCode()
-        result = 31 * result + (password?.hashCode() ?: 0)
+        result = 31 * result + (password?.contentHashCode() ?: 0)
         result = 31 * result + (outputFile?.hashCode() ?: 0)
         result = 31 * result + outputDir.hashCode()
         result = 31 * result + batchQueue.hashCode()

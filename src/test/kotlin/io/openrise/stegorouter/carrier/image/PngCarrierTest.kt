@@ -121,6 +121,36 @@ class PngCarrierTest {
         assertThat(embedded).isNotEqualTo(carrier)
     }
 
+    @Test
+    fun `extract rejects png decompression bomb`() {
+        val output = ByteArrayOutputStream()
+        output.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+
+        val ihdrData = ByteArray(13)
+        writeInt(ihdrData, 0, 10)
+        writeInt(ihdrData, 4, 10)
+        ihdrData[8] = 8
+        ihdrData[9] = 2
+        writeChunk(output, "IHDR", ihdrData)
+
+        val bombStream = ByteArrayOutputStream()
+        val deflater = Deflater(Deflater.BEST_COMPRESSION)
+        try {
+            DeflaterOutputStream(bombStream, deflater).use { stream ->
+                val zeroes = ByteArray(1024 * 1024)
+                repeat(70) { stream.write(zeroes) }
+            }
+        } finally {
+            deflater.end()
+        }
+        writeChunk(output, "IDAT", bombStream.toByteArray())
+        writeChunk(output, "IEND", ByteArray(0))
+
+        val pngCarrier = PngCarrier()
+        assertThatThrownBy { pngCarrier.extract(output.toByteArray()) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
     private fun createMinimalPng(
         width: Int,
         height: Int,

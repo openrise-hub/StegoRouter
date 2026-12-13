@@ -14,6 +14,7 @@ class PngCarrier(
     config: ImageStegoConfig = ImageStegoConfig()
 ) : ImageCarrierAlgorithm(config) {
     companion object {
+        const val MAX_DECOMPRESSED_IMAGE_BYTES = 64 * 1024 * 1024
         private val PNG_SIGNATURE =
             byteArrayOf(
                 0x89.toByte(),
@@ -161,18 +162,41 @@ class PngCarrier(
         data[offset + 3] = value.toByte()
     }
 
-    private fun decompress(data: ByteArray): ByteArray {
+    private fun decompress(
+        data: ByteArray,
+        maxBytes: Int = MAX_DECOMPRESSED_IMAGE_BYTES
+    ): ByteArray {
         val inflater = Inflater()
-        val input = InflaterInputStream(ByteArrayInputStream(data), inflater)
-        return input.readBytes()
+        return try {
+            InflaterInputStream(ByteArrayInputStream(data), inflater).use { input ->
+                val output = ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                var totalRead = 0L
+                var bytesRead: Int
+                while (input.read(chunk).also { bytesRead = it } != -1) {
+                    totalRead += bytesRead
+                    require(totalRead <= maxBytes) {
+                        "PNG decompressed image data exceeds maximum allowed size of $maxBytes bytes"
+                    }
+                    output.write(chunk, 0, bytesRead)
+                }
+                output.toByteArray()
+            }
+        } finally {
+            inflater.end()
+        }
     }
 
     private fun compress(data: ByteArray): ByteArray {
         val output = ByteArrayOutputStream()
         val deflater = Deflater()
-        val deflaterStream = DeflaterOutputStream(output, deflater)
-        deflaterStream.write(data)
-        deflaterStream.close()
+        try {
+            DeflaterOutputStream(output, deflater).use { deflaterStream ->
+                deflaterStream.write(data)
+            }
+        } finally {
+            deflater.end()
+        }
         return output.toByteArray()
     }
 

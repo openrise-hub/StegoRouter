@@ -20,7 +20,7 @@ class SettingsScreen : Screen {
     private val listState = ListState()
     private val inputState = TextInputState()
     private var editingIndex: Int? = null
-    private val settings = listOf("Default Password", "Default Output Directory")
+    private val settings = listOf("Default Output Directory")
 
     override fun render(
         frame: Frame,
@@ -46,7 +46,6 @@ class SettingsScreen : Screen {
         val config = ConfigManager.load()
         val items =
             arrayOf(
-                "Default Password: ${if (config.defaultPassword != null) "********" else "(not set)"}",
                 "Default Output Directory: ${config.defaultOutputDir}"
             )
 
@@ -63,23 +62,22 @@ class SettingsScreen : Screen {
                 Layout
                     .vertical()
                     .constraints(
-                        Constraint.length(3),
-                        Constraint.min(0)
+                        Constraint.length(1),
+                        Constraint.min(1)
                     ).split(chunks[2])
 
-            val label = if (editingIndex == 0) "Enter new password:" else "Enter output directory:"
             val inputLabel =
                 Paragraph
                     .builder()
-                    .text(Text.from(label))
+                    .text(Text.from("Enter output directory:"))
                     .build()
             frame.renderWidget(inputLabel, editChunks[0])
 
-            val inputBuilder =
+            val input =
                 TextInput
                     .builder()
                     .placeholder("Enter value...")
-            val input = if (editingIndex == 0) inputBuilder.masked().build() else inputBuilder.build()
+                    .build()
             frame.renderStatefulWidget(input, editChunks[1], inputState)
         } else {
             val help =
@@ -135,8 +133,7 @@ class SettingsScreen : Screen {
 
         val newConfig =
             when (editingIndex) {
-                0 -> config.copy(defaultPassword = if (value.isNotEmpty()) value else null)
-                1 -> config.copy(defaultOutputDir = if (value.isNotEmpty()) value else ".")
+                0 -> config.copy(defaultOutputDir = if (value.isNotEmpty()) value else ".")
                 else -> config
             }
 

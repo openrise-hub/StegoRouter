@@ -79,10 +79,12 @@ class ResultsScreen : Screen {
 
         return when {
             event.isQuit() -> {
+                state.clearSensitiveData()
                 runner.quit()
-                state
+                state.copy(password = null, payload = null)
             }
             event.isSelect() -> {
+                state.clearSensitiveData()
                 state.copy(
                     currentScreen = ScreenType.MAIN_MENU,
                     carrierFile = null,
