@@ -1,5 +1,7 @@
 # StegoRouter
 
+> **Archived:** This repository was a fun project experiment and is now archived and read-only.
+
 StegoRouter is a Kotlin/JVM and GraalVM Native Image steganography CLI and interactive terminal UI (TUI) that compresses, encrypts, and embeds secret payloads across eight binary and document carrier formats while preserving valid file structure.
 
 ## Supported Carriers
