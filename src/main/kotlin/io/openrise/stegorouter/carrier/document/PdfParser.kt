@@ -1,111 +1,102 @@
 package io.openrise.stegorouter.carrier.document
 
-import java.io.ByteArrayOutputStream
-
 class PdfParser {
-    data class PdfObject(
-        val objectNumber: Int,
-        val generationNumber: Int,
-        val offset: Int,
-        val content: ByteArray
-    )
-
-    data class PdfStructure(
+    data class PdfTrailerInfo(
         val version: String,
-        val objects: List<PdfObject>,
-        val xrefOffset: Int,
-        val trailer: ByteArray
+        val prevXrefOffset: Long,
+        val nextObjectNumber: Int,
+        val rootReference: String,
+        val infoReference: String?,
+        val idEntry: String?
     )
 
-    fun parse(data: ByteArray): PdfStructure {
-        val text = String(data, Charsets.ISO_8859_1)
+    companion object {
+        private val STARTXREF_REGEX = Regex("""startxref\s+(\d+)""")
+        private val SIZE_REGEX = Regex("""/Size\s+(\d+)""")
+        private val ROOT_REGEX = Regex("""/Root\s+(\d+\s+\d+\s+R)""")
+        private val INFO_REGEX = Regex("""/Info\s+(\d+\s+\d+\s+R)""")
+        private val ID_REGEX = Regex("""/ID\s*(\[[^]]*])""")
+        private val OBJ_NUMBER_REGEX = Regex("""(\d+)\s+\d+\s+obj\b""")
+    }
 
+    fun parseTrailer(data: ByteArray): PdfTrailerInfo {
+        val text = String(data, Charsets.ISO_8859_1)
         require(text.startsWith("%PDF-")) { "Invalid PDF file" }
 
-        val versionEnd = text.indexOf('\n')
-        val version = text.substring(5, versionEnd).trim()
-
-        val objects = parseObjects(data, text)
-
-        val startXref = text.indexOf("startxref")
-        require(startXref >= 0) { "startxref not found" }
-
-        val xrefOffsetMatch = Regex("""startxref\s+(\d+)""").find(text.substring(startXref))
-        val xrefOffset = xrefOffsetMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-
-        val trailerStart = text.indexOf("trailer")
-        val trailerEnd = text.indexOf("startxref")
-        val trailer =
-            if (trailerStart >= 0 && trailerEnd > trailerStart) {
-                data.copyOfRange(trailerStart, trailerEnd)
+        val lineEnd = text.indexOfAny(charArrayOf('\r', '\n'))
+        val version =
+            if (lineEnd > 5) {
+                text.substring(5, lineEnd).trim()
             } else {
-                ByteArray(0)
+                "1.4"
             }
 
-        return PdfStructure(version, objects, xrefOffset, trailer)
-    }
+        val lastStartXref = text.lastIndexOf("startxref")
+        require(lastStartXref >= 0) { "PDF startxref not found" }
 
-    fun rebuild(
-        structure: PdfStructure,
-        modifications: Map<Int, ByteArray>
-    ): ByteArray {
-        val output = ByteArrayOutputStream()
-
-        output.write("%PDF-${structure.version}\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("%âãÏÓ\n".toByteArray(Charsets.ISO_8859_1))
-
-        val objectOffsets = mutableMapOf<Int, Int>()
-
-        for (obj in structure.objects) {
-            objectOffsets[obj.objectNumber] = output.size()
-
-            val content = modifications[obj.objectNumber] ?: obj.content
-            output.write("${obj.objectNumber} ${obj.generationNumber} obj\n".toByteArray(Charsets.ISO_8859_1))
-            output.write(content)
-            output.write("\nendobj\n".toByteArray(Charsets.ISO_8859_1))
+        val xrefMatch = requireNotNull(STARTXREF_REGEX.find(text, lastStartXref)) { "Invalid PDF startxref offset" }
+        val prevXrefOffset = requireNotNull(xrefMatch.groupValues[1].toLongOrNull()) { "Invalid PDF startxref offset" }
+        require(prevXrefOffset in 0L until data.size.toLong()) {
+            "PDF startxref offset out of bounds: $prevXrefOffset"
         }
 
-        val xrefOffset = output.size()
-        output.write("xref\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("0 ${structure.objects.size + 1}\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("0000000000 65535 f \n".toByteArray(Charsets.ISO_8859_1))
+        val dictionaryText = extractTrailerDictionary(text, lastStartXref, prevXrefOffset.toInt())
+        val rootReference =
+            requireNotNull(
+                ROOT_REGEX.find(dictionaryText)?.groupValues?.get(1)
+                    ?: ROOT_REGEX
+                        .findAll(text)
+                        .lastOrNull()
+                        ?.groupValues
+                        ?.get(1)
+            ) { "PDF trailer missing /Root reference" }
 
-        for (obj in structure.objects) {
-            val offset = objectOffsets[obj.objectNumber] ?: 0
-            output.write(String.format("%010d %05d n \n", offset, obj.generationNumber).toByteArray(Charsets.ISO_8859_1))
-        }
+        val maxObjectNumber =
+            OBJ_NUMBER_REGEX
+                .findAll(text)
+                .mapNotNull { it.groupValues[1].toIntOrNull() }
+                .maxOrNull() ?: 0
+        val declaredSize =
+            SIZE_REGEX
+                .find(dictionaryText)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull() ?: 0
+        val nextObjectNumber = maxOf(declaredSize, maxObjectNumber + 1, 1)
 
-        output.write("trailer\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("<< /Size ${structure.objects.size + 1} /Root 1 0 R >>\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("startxref\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("$xrefOffset\n".toByteArray(Charsets.ISO_8859_1))
-        output.write("%%EOF\n".toByteArray(Charsets.ISO_8859_1))
+        val infoReference = INFO_REGEX.find(dictionaryText)?.groupValues?.get(1)
+        val idEntry = ID_REGEX.find(dictionaryText)?.groupValues?.get(1)
 
-        return output.toByteArray()
+        return PdfTrailerInfo(
+            version = version,
+            prevXrefOffset = prevXrefOffset,
+            nextObjectNumber = nextObjectNumber,
+            rootReference = rootReference,
+            infoReference = infoReference,
+            idEntry = idEntry
+        )
     }
 
-    private fun parseObjects(
-        data: ByteArray,
-        text: String
-    ): List<PdfObject> {
-        val objects = mutableListOf<PdfObject>()
-        val pattern = Regex("""(\d+)\s+(\d+)\s+obj""")
-
-        pattern.findAll(text).forEach { match ->
-            val objectNumber = match.groupValues[1].toInt()
-            val generationNumber = match.groupValues[2].toInt()
-            val offset = match.range.first
-
-            val endObjMatch = Regex("""endobj""").find(text, match.range.last)
-            if (endObjMatch != null) {
-                val contentStart = match.range.last + 1
-                val contentEnd = endObjMatch.range.first
-                val content = data.copyOfRange(contentStart, contentEnd)
-
-                objects.add(PdfObject(objectNumber, generationNumber, offset, content))
+    private fun extractTrailerDictionary(
+        text: String,
+        lastStartXref: Int,
+        prevXrefOffset: Int
+    ): String {
+        val lastTrailer = text.lastIndexOf("trailer", lastStartXref)
+        if (lastTrailer >= 0) {
+            val dictStart = text.indexOf("<<", lastTrailer)
+            if (dictStart in 0 until lastStartXref) {
+                return text.substring(dictStart, lastStartXref)
             }
         }
 
-        return objects
+        val xrefDictStart = text.indexOf("<<", prevXrefOffset)
+        if (xrefDictStart in 0 until lastStartXref) {
+            val streamPos = text.indexOf("stream", xrefDictStart)
+            val endPos = if (streamPos in xrefDictStart until lastStartXref) streamPos else lastStartXref
+            return text.substring(xrefDictStart, endPos)
+        }
+
+        return ""
     }
 }

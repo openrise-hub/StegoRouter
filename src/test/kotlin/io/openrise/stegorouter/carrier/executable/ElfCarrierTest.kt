@@ -1,5 +1,6 @@
 package io.openrise.stegorouter.carrier.executable
 
+import io.openrise.stegorouter.carrier.BinaryCodec
 import io.openrise.stegorouter.carrier.FileType
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -31,13 +32,14 @@ class ElfCarrierTest {
     }
 
     @Test
-    fun `calculate capacity returns large value`() {
+    fun `calculate capacity returns overflow-safe value`() {
         val carrier = createMinimalElf()
         val elfCarrier = ElfCarrier()
 
         val capacity = elfCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isGreaterThan(1000000)
+        assertThat(capacity).isGreaterThan(1000000L)
+        assertThat(capacity).isLessThan(Int.MAX_VALUE.toLong())
     }
 
     @Test
@@ -47,6 +49,30 @@ class ElfCarrierTest {
         val elfCarrier = ElfCarrier()
 
         assertThatThrownBy { elfCarrier.embed(invalidCarrier, payload) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `reject truncated ELF and invalid header class`() {
+        val elfCarrier = ElfCarrier()
+        val shortElf = byteArrayOf(0x7F, 0x45, 0x4C, 0x46, 2, 1)
+        assertThatThrownBy { elfCarrier.calculateCapacity(shortElf) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        val badClass = createMinimalElf()
+        badClass[4] = 9
+        assertThatThrownBy { elfCarrier.calculateCapacity(badClass) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `extract rejects crafted payload length overlapping ELF header`() {
+        val carrier = createMinimalElf()
+        val elfCarrier = ElfCarrier()
+        val embedded = elfCarrier.embed(carrier, "secret".toByteArray())
+        BinaryCodec.writeIntLE(embedded, embedded.size - 8, embedded.size - 8)
+
+        assertThatThrownBy { elfCarrier.extract(embedded) }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
@@ -80,14 +106,14 @@ class ElfCarrierTest {
     }
 
     private fun createMinimalElf(): ByteArray {
-        val elf = ByteArray(100)
+        val elf = ByteArray(128)
         elf[0] = 0x7F
         elf[1] = 0x45
         elf[2] = 0x4C
         elf[3] = 0x46
-        for (i in 4 until 100) {
-            elf[i] = (i % 256).toByte()
-        }
+        elf[4] = 2
+        elf[5] = 1
+        elf[6] = 1
         return elf
     }
 }
