@@ -114,7 +114,7 @@ class PayloadInputScreen : Screen {
                     val path = pathInputState.text()
                     if (path.isNotEmpty()) {
                         val file = File(path)
-                        if (file.exists()) {
+                        if (file.isFile) {
                             state.copy(
                                 payload = file.readBytes(),
                                 payloadSource = PayloadSource.FILE,
