@@ -1,56 +1,26 @@
 package io.openrise.stegorouter.carrier.executable
 
 import io.openrise.stegorouter.carrier.BinaryCodec
-import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
 
-class ExeCarrier : CarrierAlgorithm {
+class ExeCarrier : ExecutableOverlayCarrier() {
     companion object {
-        private val EXE_MAGIC = byteArrayOf(0x4D, 0x5A)
-        private val STEGO_MAGIC = byteArrayOf(0x53, 0x54, 0x47, 0x52)
+        private val DOS_MAGIC = byteArrayOf(0x4D, 0x5A)
+        private val PE_MAGIC = byteArrayOf(0x50, 0x45, 0x00, 0x00)
+        private const val MIN_DOS_HEADER_SIZE = 64
+        private const val PE_POINTER_OFFSET = 60
     }
 
-    override fun embed(
-        carrier: ByteArray,
-        payload: ByteArray
-    ): ByteArray {
-        require(carrier.size >= 2) { "Invalid EXE file" }
-        require(carrier.copyOfRange(0, 2).contentEquals(EXE_MAGIC)) { "Invalid EXE signature" }
+    override fun validateHeaderAndMinSize(carrier: ByteArray): Int {
+        require(carrier.size >= MIN_DOS_HEADER_SIZE) { "Invalid EXE file: DOS header too short" }
+        require(BinaryCodec.matchesAt(carrier, 0, DOS_MAGIC)) { "Invalid EXE signature" }
 
-        val result = ByteArray(carrier.size + payload.size + 8)
-        System.arraycopy(carrier, 0, result, 0, carrier.size)
-        System.arraycopy(payload, 0, result, carrier.size, payload.size)
-
-        BinaryCodec.writeIntLE(result, carrier.size + payload.size, payload.size)
-        System.arraycopy(STEGO_MAGIC, 0, result, carrier.size + payload.size + 4, 4)
-
-        return result
-    }
-
-    override fun extract(carrier: ByteArray): ByteArray {
-        require(carrier.size >= 2) { "Invalid EXE file" }
-        require(carrier.copyOfRange(0, 2).contentEquals(EXE_MAGIC)) { "Invalid EXE signature" }
-        require(carrier.size >= 8) { "File too small to contain payload" }
-
-        val magicOffset = carrier.size - 4
-        if (!carrier.copyOfRange(magicOffset, magicOffset + 4).contentEquals(STEGO_MAGIC)) {
-            return ByteArray(0)
+        val peOffset = BinaryCodec.readIntLE(carrier, PE_POINTER_OFFSET)
+        require(peOffset >= MIN_DOS_HEADER_SIZE && peOffset.toLong() + PE_MAGIC.size.toLong() <= carrier.size.toLong()) {
+            "Invalid PE header offset: $peOffset"
         }
-
-        val payloadLength = BinaryCodec.readIntLE(carrier, carrier.size - 8)
-        require(payloadLength >= 0 && payloadLength <= carrier.size - 8) {
-            "Invalid payload length"
-        }
-
-        val payloadStart = carrier.size - 8 - payloadLength
-        return carrier.copyOfRange(payloadStart, payloadStart + payloadLength)
-    }
-
-    override fun calculateCapacity(carrier: ByteArray): Long {
-        require(carrier.size >= 2) { "Invalid EXE file" }
-        require(carrier.copyOfRange(0, 2).contentEquals(EXE_MAGIC)) { "Invalid EXE signature" }
-
-        return Int.MAX_VALUE.toLong()
+        require(BinaryCodec.matchesAt(carrier, peOffset, PE_MAGIC)) { "Invalid PE signature" }
+        return peOffset + PE_MAGIC.size
     }
 
     override fun supportedType(): FileType = FileType.EXE

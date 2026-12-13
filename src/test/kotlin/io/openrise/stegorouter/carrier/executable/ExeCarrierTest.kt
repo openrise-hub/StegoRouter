@@ -1,5 +1,6 @@
 package io.openrise.stegorouter.carrier.executable
 
+import io.openrise.stegorouter.carrier.BinaryCodec
 import io.openrise.stegorouter.carrier.FileType
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -31,13 +32,14 @@ class ExeCarrierTest {
     }
 
     @Test
-    fun `calculate capacity returns large value`() {
+    fun `calculate capacity returns overflow-safe value`() {
         val carrier = createMinimalExe()
         val exeCarrier = ExeCarrier()
 
         val capacity = exeCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isGreaterThan(1000000)
+        assertThat(capacity).isGreaterThan(1000000L)
+        assertThat(capacity).isLessThan(Int.MAX_VALUE.toLong())
     }
 
     @Test
@@ -47,6 +49,28 @@ class ExeCarrierTest {
         val exeCarrier = ExeCarrier()
 
         assertThatThrownBy { exeCarrier.embed(invalidCarrier, payload) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `reject MZ file without valid PE signature`() {
+        val dosOnly = ByteArray(128)
+        dosOnly[0] = 0x4D
+        dosOnly[1] = 0x5A
+        BinaryCodec.writeIntLE(dosOnly, 60, 64)
+
+        assertThatThrownBy { ExeCarrier().calculateCapacity(dosOnly) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `extract rejects crafted payload length overlapping PE header`() {
+        val carrier = createMinimalExe()
+        val exeCarrier = ExeCarrier()
+        val embedded = exeCarrier.embed(carrier, "secret".toByteArray())
+        BinaryCodec.writeIntLE(embedded, embedded.size - 8, embedded.size - 8)
+
+        assertThatThrownBy { exeCarrier.extract(embedded) }
             .isInstanceOf(IllegalArgumentException::class.java)
     }
 
@@ -80,12 +104,14 @@ class ExeCarrierTest {
     }
 
     private fun createMinimalExe(): ByteArray {
-        val exe = ByteArray(100)
+        val exe = ByteArray(128)
         exe[0] = 0x4D
         exe[1] = 0x5A
-        for (i in 2 until 100) {
-            exe[i] = (i % 256).toByte()
-        }
+        BinaryCodec.writeIntLE(exe, 60, 64)
+        exe[64] = 0x50
+        exe[65] = 0x45
+        exe[66] = 0x00
+        exe[67] = 0x00
         return exe
     }
 }
