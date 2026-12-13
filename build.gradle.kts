@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
     id("org.graalvm.buildtools.native") version "1.1.21"
     id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
@@ -25,8 +26,7 @@ dependencies {
     implementation("dev.tamboui:tamboui-tui:0.7.0")
     implementation("dev.tamboui:tamboui-jline3-backend:0.7.0")
     implementation("info.picocli:picocli:4.7.7")
-
-    implementation("com.google.code.gson:gson:2.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     testImplementation(kotlin("test"))
     testImplementation("org.mockito.kotlin:mockito-kotlin:6.4.0")
@@ -59,10 +59,7 @@ graalvmNative {
             imageName.set("stegorouter")
             mainClass.set("io.openrise.stegorouter.ui.StegoRouterAppKt")
             buildArgs.addAll(
-                "-H:+ReportExceptionStackTraces",
-                "--initialize-at-run-time=sun.awt.X11.XWM",
-                "--initialize-at-run-time=sun.awt.X11.XToolkit",
-                "--initialize-at-run-time=sun.java2d.SunGraphicsEnvironment"
+                "-H:+ReportExceptionStackTraces"
             )
         }
     }

@@ -11,14 +11,20 @@ import dev.tamboui.widgets.input.TextInput
 import dev.tamboui.widgets.input.TextInputState
 import dev.tamboui.widgets.paragraph.Paragraph
 import io.openrise.stegorouter.ui.AppState
-import io.openrise.stegorouter.ui.FileDialogUtil
 import io.openrise.stegorouter.ui.Operation
 import io.openrise.stegorouter.ui.ScreenType
+import io.openrise.stegorouter.ui.component.TextInputKeyHandler
+import io.openrise.stegorouter.ui.component.TuiFileBrowser
+import io.openrise.stegorouter.ui.theme.StegoRouterTheme
 import java.io.File
 
-class FileSelectionScreen : Screen {
+class FileSelectionScreen(
+    initialDirectory: File = File(System.getProperty("user.dir"))
+) : Screen {
     private val pathInputState = TextInputState()
+    private val fileBrowser = TuiFileBrowser(initialDirectory)
     private var useTextInput = false
+    private var errorMessage: String? = null
 
     override fun render(
         frame: Frame,
@@ -29,49 +35,78 @@ class FileSelectionScreen : Screen {
                 .vertical()
                 .constraints(
                     Constraint.length(3),
+                    Constraint.length(3),
                     Constraint.min(0),
                     Constraint.length(3)
                 ).split(frame.area())
 
+        val opName = if (state.operation == Operation.EMBED) "Embed" else "Extract"
         val title =
             Paragraph
                 .builder()
-                .text(Text.from("Select Carrier File"))
+                .block(StegoRouterTheme.panel("Select Carrier File ($opName)", focused = true))
+                .text(Text.from(if (useTextInput) "Manual Path Entry" else "Terminal File Browser"))
+                .style(StegoRouterTheme.title)
                 .alignment(Alignment.CENTER)
                 .build()
         frame.renderWidget(title, chunks[0])
 
-        if (state.carrierFile != null) {
-            val message = "Selected: ${state.carrierFile.absolutePath}\n\nPress Enter to continue or Esc to select another file"
-            val content = Paragraph.builder().text(Text.from(message)).build()
-            frame.renderWidget(content, chunks[1])
-        } else if (!useTextInput) {
-            val message = "Press Enter to open file picker\nor press 't' to type path manually\nPress Esc to go back"
-            val content = Paragraph.builder().text(Text.from(message)).build()
-            frame.renderWidget(content, chunks[1])
-        } else {
-            val label =
-                Paragraph
-                    .builder()
-                    .text(Text.from("Enter file path:"))
-                    .build()
-            frame.renderWidget(label, chunks[1])
+        val statusText =
+            errorMessage
+                ?: state.carrierFile?.let { "Selected: ${it.absolutePath} (Enter to continue, Esc to clear)" }
+                ?: if (useTextInput) "Type a regular file path and press Enter" else "Navigate with arrows, Enter to select file"
+        val statusStyle =
+            when {
+                errorMessage != null -> StegoRouterTheme.error
+                state.carrierFile != null -> StegoRouterTheme.success
+                else -> StegoRouterTheme.secondary
+            }
+        val statusWidget =
+            Paragraph
+                .builder()
+                .block(StegoRouterTheme.panel("Status"))
+                .text(Text.from(statusText))
+                .style(statusStyle)
+                .build()
+        frame.renderWidget(statusWidget, chunks[1])
 
+        if (useTextInput) {
+            val inputArea =
+                Layout
+                    .vertical()
+                    .constraints(
+                        Constraint.length(3),
+                        Constraint.min(0)
+                    ).split(chunks[2])
             val input =
                 TextInput
                     .builder()
-                    .placeholder("/path/to/file.png")
+                    .block(StegoRouterTheme.panel("Carrier File Path", focused = true))
+                    .placeholder("/path/to/carrier.png")
+                    .style(StegoRouterTheme.input)
+                    .placeholderStyle(StegoRouterTheme.dim)
+                    .cursorStyle(StegoRouterTheme.cursor)
                     .build()
-            frame.renderStatefulWidget(input, chunks[1], pathInputState)
+            frame.renderStatefulWidget(input, inputArea[0], pathInputState)
+        } else {
+            fileBrowser.render(frame, chunks[2], "Files")
         }
 
+        val helpText =
+            if (useTextInput) {
+                "Enter: Confirm path | Tab: File browser | Esc: Back"
+            } else {
+                "Up/Down: Move | Backspace: Parent | Enter: Open/Select | t/Tab: Type path | Esc: Back"
+            }
         val help =
             Paragraph
                 .builder()
-                .text(Text.from("Enter: Select/Continue | Esc: Back | t: Type path"))
+                .block(StegoRouterTheme.panel("Keys"))
+                .text(Text.from(helpText))
+                .style(StegoRouterTheme.footer)
                 .alignment(Alignment.CENTER)
                 .build()
-        frame.renderWidget(help, chunks[2])
+        frame.renderWidget(help, chunks[3])
     }
 
     override fun handleEvent(
@@ -81,44 +116,66 @@ class FileSelectionScreen : Screen {
     ): AppState {
         if (event !is KeyEvent) return state
 
-        return when {
-            event.isCancel() -> {
-                state.copy(currentScreen = ScreenType.MAIN_MENU, carrierFile = null)
+        if (event.isCancel()) {
+            errorMessage = null
+            if (useTextInput) {
+                useTextInput = false
+                pathInputState.clear()
+                return state
             }
-            event.isChar('t') && state.carrierFile == null -> {
-                useTextInput = true
-                state
+            if (state.carrierFile != null) {
+                return state.copy(carrierFile = null)
             }
-            event.isSelect() -> {
-                if (state.carrierFile != null) {
-                    val nextScreen =
-                        if (state.operation == Operation.EMBED) {
-                            ScreenType.PAYLOAD_INPUT
-                        } else {
-                            ScreenType.PASSWORD
-                        }
+            return state.copy(currentScreen = ScreenType.MAIN_MENU, carrierFile = null)
+        }
+
+        if (event.isFocusNext() || (!useTextInput && event.isChar('t'))) {
+            useTextInput = !useTextInput
+            errorMessage = null
+            return state
+        }
+
+        if (useTextInput) {
+            if (event.isSelect()) {
+                val rawPath = pathInputState.text().trim()
+                val file = File(rawPath)
+                return if (rawPath.isNotEmpty() && file.isFile) {
+                    errorMessage = null
                     useTextInput = false
-                    state.copy(currentScreen = nextScreen)
-                } else if (useTextInput) {
-                    val path = pathInputState.text()
-                    val file = File(path)
-                    if (file.isFile) {
-                        useTextInput = false
-                        pathInputState.clear()
-                        state.copy(carrierFile = file)
-                    } else {
-                        state
-                    }
+                    pathInputState.clear()
+                    advanceWithCarrier(state, file)
                 } else {
-                    val files = FileDialogUtil.chooseFile("Select Carrier File")
-                    if (files != null && files.isNotEmpty()) {
-                        state.copy(carrierFile = files.first())
-                    } else {
-                        state
-                    }
+                    errorMessage = "File not found or is a directory: $rawPath"
+                    state
                 }
             }
-            else -> state
+            TextInputKeyHandler.handleKey(event, pathInputState)
+            return state
         }
+
+        if (state.carrierFile != null && event.isSelect()) {
+            errorMessage = null
+            return advanceWithCarrier(state, state.carrierFile)
+        }
+
+        val picked = fileBrowser.handleKey(event)
+        if (picked != null) {
+            errorMessage = null
+            return advanceWithCarrier(state, picked)
+        }
+        return state
+    }
+
+    private fun advanceWithCarrier(
+        state: AppState,
+        file: File
+    ): AppState {
+        val nextScreen =
+            if (state.operation == Operation.EMBED) {
+                ScreenType.PAYLOAD_INPUT
+            } else {
+                ScreenType.PASSWORD
+            }
+        return state.copy(carrierFile = file, currentScreen = nextScreen)
     }
 }

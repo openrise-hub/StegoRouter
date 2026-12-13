@@ -80,6 +80,56 @@ jobs:
       - name: Build native image
         run: ./gradlew nativeCompile --no-daemon
 
+      - name: Smoke test native binary (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          BIN="./build/native/nativeCompile/${{ matrix.executable }}"
+          "$BIN" --help
+          "$BIN" --version
+          TMPDIR="$(mktemp -d)"
+          cat <<'EOF' > "$TMPDIR/cover.svg"
+          <?xml version="1.0"?>
+          <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <rect x="10" y="10" width="80" height="80" fill="blue"/>
+          </svg>
+          EOF
+          "$BIN" --capacity -f "$TMPDIR/cover.svg"
+          printf 'smoke-pass-123\n' | "$BIN" --embed -f "$TMPDIR/cover.svg" --payload-text "native-smoke-secret" --password-stdin -o "$TMPDIR/stego.svg"
+          printf 'smoke-pass-123\n' | "$BIN" --extract -f "$TMPDIR/stego.svg" --password-stdin -o "$TMPDIR/recovered.txt"
+          RECOVERED="$(cat "$TMPDIR/recovered.txt")"
+          test "$RECOVERED" = "native-smoke-secret"
+          rm -rf "$TMPDIR"
+
+      - name: Smoke test native binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = ".\build\native\nativeCompile\${{ matrix.executable }}"
+          & $bin --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bin --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tmpDir = Join-Path $env:RUNNER_TEMP "stego-smoke"
+          New-Item -ItemType Directory -Force $tmpDir | Out-Null
+          $cover = Join-Path $tmpDir "cover.svg"
+          $stego = Join-Path $tmpDir "stego.svg"
+          $recovered = Join-Path $tmpDir "recovered.txt"
+          @'
+          <?xml version="1.0"?>
+          <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <rect x="10" y="10" width="80" height="80" fill="blue"/>
+          </svg>
+          '@ | Set-Content -Path $cover -Encoding UTF8
+          & $bin --capacity -f $cover
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "smoke-pass-123" | & $bin --embed -f $cover --payload-text "native-smoke-secret" --password-stdin -o $stego
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "smoke-pass-123" | & $bin --extract -f $stego --password-stdin -o $recovered
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $content = Get-Content -Raw $recovered
+          if ($content -ne "native-smoke-secret") { throw "Unexpected recovered payload: $content" }
+          Remove-Item -Recurse -Force $tmpDir
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:

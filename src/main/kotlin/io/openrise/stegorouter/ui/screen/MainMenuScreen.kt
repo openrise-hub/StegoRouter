@@ -13,9 +13,10 @@ import dev.tamboui.widgets.paragraph.Paragraph
 import io.openrise.stegorouter.ui.AppState
 import io.openrise.stegorouter.ui.Operation
 import io.openrise.stegorouter.ui.ScreenType
+import io.openrise.stegorouter.ui.theme.StegoRouterTheme
 
 class MainMenuScreen : Screen {
-    private val listState = ListState()
+    private val listState = ListState().apply { select(0) }
     private val menuItems =
         listOf(
             "Embed payload into carrier",
@@ -41,7 +42,9 @@ class MainMenuScreen : Screen {
         val title =
             Paragraph
                 .builder()
-                .text(Text.from("StegoRouter - Steganography Tool"))
+                .block(StegoRouterTheme.panel("StegoRouter", focused = true))
+                .text(Text.from("Encrypted Multi-Carrier Steganography"))
+                .style(StegoRouterTheme.title)
                 .alignment(Alignment.CENTER)
                 .build()
         frame.renderWidget(title, chunks[0])
@@ -49,7 +52,10 @@ class MainMenuScreen : Screen {
         val list =
             ListWidget
                 .builder()
+                .block(StegoRouterTheme.panel("Select Action", focused = true))
                 .items(*menuItems.toTypedArray())
+                .style(StegoRouterTheme.secondary)
+                .highlightStyle(StegoRouterTheme.highlight)
                 .highlightSymbol("> ")
                 .build()
         frame.renderStatefulWidget(list, chunks[1], listState)
@@ -57,7 +63,9 @@ class MainMenuScreen : Screen {
         val help =
             Paragraph
                 .builder()
-                .text(Text.from("Use arrows to navigate, Enter to select, q to quit"))
+                .block(StegoRouterTheme.panel("Keys"))
+                .text(Text.from("Up/Down: Navigate | Enter: Select | q: Quit"))
+                .style(StegoRouterTheme.footer)
                 .alignment(Alignment.CENTER)
                 .build()
         frame.renderWidget(help, chunks[2])
@@ -72,8 +80,9 @@ class MainMenuScreen : Screen {
 
         return when {
             event.isQuit() -> {
+                state.clearSensitiveData()
                 runner.quit()
-                state
+                state.copy(password = null, payload = null)
             }
             event.isUp() -> {
                 listState.selectPrevious()
@@ -84,15 +93,33 @@ class MainMenuScreen : Screen {
                 state
             }
             event.isSelect() -> {
-                val selected = listState.selected()
+                val selected = listState.selected() ?: 0
                 when (selected) {
-                    0 -> state.copy(operation = Operation.EMBED, currentScreen = ScreenType.FILE_SELECT)
-                    1 -> state.copy(operation = Operation.EXTRACT, currentScreen = ScreenType.FILE_SELECT)
-                    2 -> state.copy(currentScreen = ScreenType.BATCH_QUEUE)
+                    0 ->
+                        state.copy(
+                            operation = Operation.EMBED,
+                            carrierFile = null,
+                            batchQueue = mutableListOf(),
+                            currentScreen = ScreenType.FILE_SELECT
+                        )
+                    1 ->
+                        state.copy(
+                            operation = Operation.EXTRACT,
+                            carrierFile = null,
+                            batchQueue = mutableListOf(),
+                            currentScreen = ScreenType.FILE_SELECT
+                        )
+                    2 ->
+                        state.copy(
+                            operation = Operation.EMBED,
+                            carrierFile = null,
+                            currentScreen = ScreenType.BATCH_QUEUE
+                        )
                     3 -> state.copy(currentScreen = ScreenType.SETTINGS)
                     4 -> {
+                        state.clearSensitiveData()
                         runner.quit()
-                        state
+                        state.copy(password = null, payload = null)
                     }
                     else -> state
                 }
