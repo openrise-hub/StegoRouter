@@ -1,8 +1,11 @@
 package io.openrise.stegorouter.ui
 
 object FileDialogUtil {
-    fun chooseFile(title: String, multiple: Boolean = false): List<java.io.File>? {
-        return try {
+    fun chooseFile(
+        title: String,
+        multiple: Boolean = false
+    ): List<java.io.File>? =
+        try {
             val dialog = java.awt.FileDialog(null as java.awt.Frame?, title, java.awt.FileDialog.LOAD)
             dialog.isMultipleMode = multiple
             dialog.isVisible = true
@@ -21,5 +24,4 @@ object FileDialogUtil {
         } catch (e: Exception) {
             null
         }
-    }
 }

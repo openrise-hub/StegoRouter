@@ -17,7 +17,6 @@ import kotlin.system.exitProcess
     description = ["Steganography tool for embedding and extracting payloads in various file formats"]
 )
 class StegoRouterApp : Callable<Int> {
-
     @Option(names = ["-h", "--help"], usageHelp = true, description = ["Show help"])
     var help: Boolean = false
 
@@ -45,21 +44,27 @@ class StegoRouterApp : Callable<Int> {
     @Option(names = ["--batch"], description = ["Batch process multiple files"])
     var batchFiles: List<File>? = null
 
-    override fun call(): Int {
-        return if (hasCliArgs()) {
+    override fun call(): Int =
+        if (hasCliArgs()) {
             runHeadless()
         } else {
             launchTui()
         }
-    }
 
-    private fun hasCliArgs(): Boolean {
-        return help || version || embedMode || extractMode || carrierFile != null || payload != null || password != null || outputFile != null || batchFiles != null
-    }
+    private fun hasCliArgs(): Boolean =
+        help ||
+            version ||
+            embedMode ||
+            extractMode ||
+            carrierFile != null ||
+            payload != null ||
+            password != null ||
+            outputFile != null ||
+            batchFiles != null
 
     private fun runHeadless(): Int {
         println("Running in headless mode...")
-        
+
         if (carrierFile == null) {
             System.err.println("Error: Carrier file required (-f/--file)")
             return 1
@@ -70,14 +75,15 @@ class StegoRouterApp : Callable<Int> {
             return 1
         }
 
-        val operation = when {
-            embedMode -> Operation.EMBED
-            extractMode -> Operation.EXTRACT
-            else -> {
-                System.err.println("Error: Must specify --embed or --extract")
-                return 1
+        val operation =
+            when {
+                embedMode -> Operation.EMBED
+                extractMode -> Operation.EXTRACT
+                else -> {
+                    System.err.println("Error: Must specify --embed or --extract")
+                    return 1
+                }
             }
-        }
 
         if (operation == Operation.EMBED && payload == null) {
             System.err.println("Error: Payload required for embed operation (-p/--payload)")
@@ -94,28 +100,30 @@ class StegoRouterApp : Callable<Int> {
             }
         }
 
-        val payloadData = if (operation == Operation.EMBED) {
-            val payloadFile = File(payload!!)
-            if (payloadFile.exists()) {
-                payloadFile.readBytes()
+        val payloadData =
+            if (operation == Operation.EMBED) {
+                val payloadFile = File(payload!!)
+                if (payloadFile.exists()) {
+                    payloadFile.readBytes()
+                } else {
+                    payload!!.toByteArray()
+                }
             } else {
-                payload!!.toByteArray()
+                null
             }
-        } else {
-            null
-        }
 
         val output = outputFile ?: File(carrierFile!!.parent, "${carrierFile!!.nameWithoutExtension}_stego.${carrierFile!!.extension}")
 
-        val state = AppState(
-            operation = operation,
-            carrierFile = carrierFile,
-            payload = payloadData,
-            payloadSource = if (payloadData != null) PayloadSource.FILE else PayloadSource.NONE,
-            password = pw,
-            outputFile = output,
-            currentScreen = ScreenType.PROCESSING
-        )
+        val state =
+            AppState(
+                operation = operation,
+                carrierFile = carrierFile,
+                payload = payloadData,
+                payloadSource = if (payloadData != null) PayloadSource.FILE else PayloadSource.NONE,
+                password = pw,
+                outputFile = output,
+                currentScreen = ScreenType.PROCESSING
+            )
 
         val processingScreen = ProcessingScreen()
         val result = processingScreen.processOperation(state)
@@ -133,22 +141,25 @@ class StegoRouterApp : Callable<Int> {
     }
 
     private fun launchTui(): Int {
-        val config = TuiConfig.builder()
-            .tickRate(Duration.ofMillis(250))
-            .build()
+        val config =
+            TuiConfig
+                .builder()
+                .tickRate(Duration.ofMillis(250))
+                .build()
 
         var appState = AppState()
-        val screens = mapOf(
-            ScreenType.MAIN_MENU to MainMenuScreen(),
-            ScreenType.FILE_SELECT to FileSelectionScreen(),
-            ScreenType.PAYLOAD_INPUT to PayloadInputScreen(),
-            ScreenType.PASSWORD to PasswordScreen(),
-            ScreenType.OUTPUT_NAME to OutputNameScreen(),
-            ScreenType.PROCESSING to ProcessingScreen(),
-            ScreenType.RESULTS to ResultsScreen(),
-            ScreenType.BATCH_QUEUE to BatchQueueScreen(),
-            ScreenType.SETTINGS to SettingsScreen()
-        )
+        val screens =
+            mapOf(
+                ScreenType.MAIN_MENU to MainMenuScreen(),
+                ScreenType.FILE_SELECT to FileSelectionScreen(),
+                ScreenType.PAYLOAD_INPUT to PayloadInputScreen(),
+                ScreenType.PASSWORD to PasswordScreen(),
+                ScreenType.OUTPUT_NAME to OutputNameScreen(),
+                ScreenType.PROCESSING to ProcessingScreen(),
+                ScreenType.RESULTS to ResultsScreen(),
+                ScreenType.BATCH_QUEUE to BatchQueueScreen(),
+                ScreenType.SETTINGS to SettingsScreen()
+            )
 
         TuiRunner.create(config).use { runner ->
             runner.run(

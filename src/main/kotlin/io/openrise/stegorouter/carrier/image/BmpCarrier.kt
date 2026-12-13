@@ -7,10 +7,14 @@ import io.openrise.stegorouter.config.ImageStegoConfig
 class BmpCarrier(
     config: ImageStegoConfig = ImageStegoConfig()
 ) : ImageCarrierAlgorithm(config) {
+    companion object {
+        private val BMP_SIGNATURE = byteArrayOf(0x42, 0x4D)
+    }
 
-    private val BMP_SIGNATURE = byteArrayOf(0x42, 0x4D)
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 54) { "Invalid BMP file" }
         require(carrier.copyOfRange(0, 2).contentEquals(BMP_SIGNATURE)) { "Invalid BMP signature" }
 
@@ -120,15 +124,19 @@ class BmpCarrier(
 
     override fun supportedType(): FileType = FileType.BMP
 
-    private fun readIntLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                ((data[offset + 2].toInt() and 0xFF) shl 16) or
-                ((data[offset + 3].toInt() and 0xFF) shl 24)
-    }
+    private fun readIntLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16) or
+            ((data[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun readShortLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8)
-    }
+    private fun readShortLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8)
 }

@@ -39,7 +39,7 @@ class MagicByteValidatorTest {
 
     @Test
     fun `validate EXE magic bytes`() {
-        val data = byteArrayOf(0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00)
+        val data = byteArrayOf(0x4D, 0x5A, 0x90.toByte(), 0x00, 0x03, 0x00)
         assertEquals(FileType.EXE, MagicByteValidator.validate(data))
     }
 
@@ -51,7 +51,7 @@ class MagicByteValidatorTest {
 
     @Test
     fun `validate SVG content`() {
-        val data = "<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".toByteArray()
+        val data = """<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>""".toByteArray()
         assertEquals(FileType.SVG, MagicByteValidator.validate(data))
     }
 

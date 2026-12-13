@@ -22,52 +22,70 @@ class PayloadInputScreen : Screen {
     private var mode = PayloadSource.TEXT
     private var useTextPath = false
 
-    override fun render(frame: Frame, state: AppState) {
-        val chunks = Layout.vertical()
-            .constraints(
-                Constraint.length(3),
-                Constraint.length(3),
-                Constraint.min(0),
-                Constraint.length(3)
-            )
-            .split(frame.area())
+    override fun render(
+        frame: Frame,
+        state: AppState
+    ) {
+        val chunks =
+            Layout
+                .vertical()
+                .constraints(
+                    Constraint.length(3),
+                    Constraint.length(3),
+                    Constraint.min(0),
+                    Constraint.length(3)
+                ).split(frame.area())
 
-        val title = Paragraph.builder()
-            .text(Text.from("Enter Payload"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val title =
+            Paragraph
+                .builder()
+                .text(Text.from("Enter Payload"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(title, chunks[0])
 
         val modeText = if (mode == PayloadSource.TEXT) "Mode: Text Input" else "Mode: File"
-        val modeWidget = Paragraph.builder()
-            .text(Text.from(modeText))
-            .build()
+        val modeWidget =
+            Paragraph
+                .builder()
+                .text(Text.from(modeText))
+                .build()
         frame.renderWidget(modeWidget, chunks[1])
 
         if (mode == PayloadSource.TEXT) {
-            val input = TextInput.builder()
-                .placeholder("Enter payload text...")
-                .build()
+            val input =
+                TextInput
+                    .builder()
+                    .placeholder("Enter payload text...")
+                    .build()
             frame.renderStatefulWidget(input, chunks[2], textInputState)
         } else if (state.payload != null) {
             val message = "File selected: ${state.payload.size} bytes\n\nPress Enter to continue"
             val content = Paragraph.builder().text(Text.from(message)).build()
             frame.renderWidget(content, chunks[2])
         } else {
-            val input = TextInput.builder()
-                .placeholder("Enter file path or press Enter to browse...")
-                .build()
+            val input =
+                TextInput
+                    .builder()
+                    .placeholder("Enter file path or press Enter to browse...")
+                    .build()
             frame.renderStatefulWidget(input, chunks[2], pathInputState)
         }
 
-        val help = Paragraph.builder()
-            .text(Text.from("Tab: Switch Mode | Enter: Continue | Esc: Back"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val help =
+            Paragraph
+                .builder()
+                .text(Text.from("Tab: Switch Mode | Enter: Continue | Esc: Back"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(help, chunks[3])
     }
 
-    override fun handleEvent(event: Any, runner: TuiRunner, state: AppState): AppState {
+    override fun handleEvent(
+        event: Any,
+        runner: TuiRunner,
+        state: AppState
+    ): AppState {
         if (event !is KeyEvent) return state
 
         return when {

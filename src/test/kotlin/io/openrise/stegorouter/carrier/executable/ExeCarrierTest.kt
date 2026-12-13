@@ -6,7 +6,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class ExeCarrierTest {
-
     @Test
     fun `embed and extract with minimal EXE`() {
         val carrier = createMinimalExe()

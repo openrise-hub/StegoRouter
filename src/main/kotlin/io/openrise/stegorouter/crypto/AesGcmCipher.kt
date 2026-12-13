@@ -13,7 +13,10 @@ object AesGcmCipher {
 
     private val secureRandom = SecureRandom()
 
-    fun encrypt(data: ByteArray, key: SecretKeySpec): ByteArray {
+    fun encrypt(
+        data: ByteArray,
+        key: SecretKeySpec
+    ): ByteArray {
         val iv = ByteArray(IV_LENGTH_BYTES)
         secureRandom.nextBytes(iv)
 
@@ -28,7 +31,10 @@ object AesGcmCipher {
         return iv + ciphertext.copyOf(offset)
     }
 
-    fun decrypt(encryptedData: ByteArray, key: SecretKeySpec): ByteArray {
+    fun decrypt(
+        encryptedData: ByteArray,
+        key: SecretKeySpec
+    ): ByteArray {
         require(encryptedData.size > IV_LENGTH_BYTES) { "Invalid encrypted data" }
 
         val iv = encryptedData.copyOfRange(0, IV_LENGTH_BYTES)

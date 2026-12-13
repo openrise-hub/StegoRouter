@@ -34,12 +34,19 @@ object MagicByteValidator {
         throw UnsupportedFileTypeException("Unrecognized file type")
     }
 
-    private fun matches(data: ByteArray, magic: ByteArray): Boolean {
+    private fun matches(
+        data: ByteArray,
+        magic: ByteArray
+    ): Boolean {
         if (data.size < magic.size) return false
         return data.copyOfRange(0, magic.size).contentEquals(magic)
     }
 
-    private fun matchesAt(data: ByteArray, offset: Int, magic: ByteArray): Boolean {
+    private fun matchesAt(
+        data: ByteArray,
+        offset: Int,
+        magic: ByteArray
+    ): Boolean {
         if (data.size < offset + magic.size) return false
         return data.copyOfRange(offset, offset + magic.size).contentEquals(magic)
     }

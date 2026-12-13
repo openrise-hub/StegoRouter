@@ -1,4 +1,4 @@
-name: Build Native Images
+name: Build and Verify
 
 on:
   push:
@@ -8,9 +8,43 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  check:
     strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm-community'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        if: runner.os != 'Windows'
+        run: chmod +x ./gradlew
+
+      - name: Run checks and tests
+        run: ./gradlew check --no-daemon
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -32,19 +66,19 @@ jobs:
       - name: Set up GraalVM
         uses: graalvm/setup-graalvm@v1
         with:
-          java-version: '21'
-          distribution: 'graalvm'
+          java-version: '25'
+          distribution: 'graalvm-community'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Make gradlew executable
         if: runner.os != 'Windows'
         run: chmod +x ./gradlew
 
       - name: Build native image
-        run: ./gradlew nativeCompile
+        run: ./gradlew nativeCompile --no-daemon
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -53,13 +87,27 @@ jobs:
           path: build/native/nativeCompile/${{ matrix.executable }}
           retention-days: 30
 
-      - name: Upload to release
-        if: github.event_name == 'release'
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  release:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
         with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: build/native/nativeCompile/${{ matrix.executable }}
-          asset_name: ${{ matrix.artifact }}${{ matrix.os == 'windows-latest' && '.exe' || '' }}
-          asset_content_type: application/octet-stream
+          path: release-artifacts
+
+      - name: Prepare release binaries
+        run: |
+          mkdir -p dist
+          cp release-artifacts/stegorouter-linux/stegorouter dist/stegorouter-linux
+          cp release-artifacts/stegorouter-windows/stegorouter.exe dist/stegorouter-windows.exe
+          cp release-artifacts/stegorouter-macos/stegorouter dist/stegorouter-macos
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*

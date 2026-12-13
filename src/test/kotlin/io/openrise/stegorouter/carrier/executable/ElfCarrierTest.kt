@@ -6,7 +6,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class ElfCarrierTest {
-
     @Test
     fun `embed and extract with minimal ELF`() {
         val carrier = createMinimalElf()

@@ -8,11 +8,15 @@ import io.openrise.stegorouter.config.SvgStegoConfig
 class SvgCarrier(
     private val config: SvgStegoConfig = SvgStegoConfig()
 ) : CarrierAlgorithm {
+    companion object {
+        private const val PAYLOAD_MARKER = "<!-- SR:"
+        private const val PAYLOAD_END = "-->"
+    }
 
-    private val PAYLOAD_MARKER = "<!-- SR:"
-    private val PAYLOAD_END = "-->"
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         val svgText = String(carrier, Charsets.UTF_8)
         require(svgText.contains("<svg")) { "Invalid SVG file" }
 
@@ -85,7 +89,10 @@ class SvgCarrier(
 
     override fun supportedType(): FileType = FileType.SVG
 
-    private fun embedInComments(svgText: String, payload: ByteArray): String {
+    private fun embedInComments(
+        svgText: String,
+        payload: ByteArray
+    ): String {
         val encoded = payload.joinToString("") { String.format("%02x", it) }
         val comment = "$PAYLOAD_MARKER$encoded$PAYLOAD_END"
 
@@ -106,12 +113,16 @@ class SvgCarrier(
         return hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }
 
-    private fun embedInWhitespace(svgText: String, payload: ByteArray): String {
+    private fun embedInWhitespace(
+        svgText: String,
+        payload: ByteArray
+    ): String {
         val result = StringBuilder()
         var bitIndex = 0
-        val bits = payload.flatMap { byte ->
-            (7 downTo 0).map { pos -> (byte.toInt() shr pos) and 1 }
-        }
+        val bits =
+            payload.flatMap { byte ->
+                (7 downTo 0).map { pos -> (byte.toInt() shr pos) and 1 }
+            }
 
         for (i in svgText.indices) {
             result.append(svgText[i])
@@ -153,11 +164,15 @@ class SvgCarrier(
         return bytes.toByteArray()
     }
 
-    private fun embedInAttributes(svgText: String, payload: ByteArray): String {
+    private fun embedInAttributes(
+        svgText: String,
+        payload: ByteArray
+    ): String {
         val numericPattern = Regex("""(\w+=")([\d.]+)(")""")
-        val bits = payload.flatMap { byte ->
-            (7 downTo 0).map { pos -> (byte.toInt() shr pos) and 1 }
-        }
+        val bits =
+            payload.flatMap { byte ->
+                (7 downTo 0).map { pos -> (byte.toInt() shr pos) and 1 }
+            }
 
         var bitIndex = 0
         return numericPattern.replace(svgText) { match ->
@@ -168,16 +183,16 @@ class SvgCarrier(
                 val bit = bits[bitIndex]
                 bitIndex++
 
-                val modified = if (value.contains('.')) {
-                    val parts = value.split('.')
-                    val lastDigit = parts[1].last().digitToInt()
-                    val newLastDigit = (lastDigit and 0xFE) or bit
-                    "${parts[0]}.${parts[1].dropLast(1)}$newLastDigit"
-                } else {
-                    val num = value.toIntOrNull() ?: return@replace match.value
-                    val modified = (num and 0xFE) or bit
-                    "$modified.0"
-                }
+                val modified =
+                    if (value.contains('.')) {
+                        val parts = value.split('.')
+                        val lastDigit = parts[1].last().digitToInt()
+                        val newLastDigit = (lastDigit and 0xFE) or bit
+                        "${parts[0]}.${parts[1].dropLast(1)}$newLastDigit"
+                    } else {
+                        val num = value.toIntOrNull() ?: return@replace match.value
+                        "$num.$bit"
+                    }
 
                 "$prefix$modified$suffix"
             } else {

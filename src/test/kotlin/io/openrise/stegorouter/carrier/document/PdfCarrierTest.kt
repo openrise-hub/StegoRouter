@@ -6,7 +6,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class PdfCarrierTest {
-
     @Test
     fun `embed and extract with minimal PDF`() {
         val carrier = createMinimalPdf()

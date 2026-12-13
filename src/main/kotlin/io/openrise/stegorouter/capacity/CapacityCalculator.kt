@@ -14,8 +14,9 @@ class CapacityCalculator {
 
     fun calculateCapacity(carrier: ByteArray): Long {
         val fileType = MagicByteValidator.validate(carrier)
-        val algorithm = algorithms[fileType]
-            ?: throw UnsupportedFileTypeException("No algorithm registered for file type: $fileType")
+        val algorithm =
+            algorithms[fileType]
+                ?: throw UnsupportedFileTypeException("No algorithm registered for file type: $fileType")
         return algorithm.calculateCapacity(carrier)
     }
 }

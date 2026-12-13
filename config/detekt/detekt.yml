@@ -1,0 +1,30 @@
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 140
+  WildcardImport:
+    active: false
+  ReturnCount:
+    active: false
+  LoopWithTooManyJumpStatements:
+    active: false
+complexity:
+  TooManyFunctions:
+    active: false
+  CyclomaticComplexMethod:
+    allowedComplexity: 25
+  LongMethod:
+    allowedLines: 100
+  LongParameterList:
+    allowedFunctionParameters: 10
+    allowedConstructorParameters: 10
+  NestedBlockDepth:
+    allowedDepth: 6
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  TooGenericExceptionThrown:
+    active: false
+  SwallowedException:
+    active: false

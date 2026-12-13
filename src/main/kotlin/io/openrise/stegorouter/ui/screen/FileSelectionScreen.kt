@@ -20,19 +20,25 @@ class FileSelectionScreen : Screen {
     private val pathInputState = TextInputState()
     private var useTextInput = false
 
-    override fun render(frame: Frame, state: AppState) {
-        val chunks = Layout.vertical()
-            .constraints(
-                Constraint.length(3),
-                Constraint.min(0),
-                Constraint.length(3)
-            )
-            .split(frame.area())
+    override fun render(
+        frame: Frame,
+        state: AppState
+    ) {
+        val chunks =
+            Layout
+                .vertical()
+                .constraints(
+                    Constraint.length(3),
+                    Constraint.min(0),
+                    Constraint.length(3)
+                ).split(frame.area())
 
-        val title = Paragraph.builder()
-            .text(Text.from("Select Carrier File"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val title =
+            Paragraph
+                .builder()
+                .text(Text.from("Select Carrier File"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(title, chunks[0])
 
         if (state.carrierFile != null) {
@@ -44,25 +50,35 @@ class FileSelectionScreen : Screen {
             val content = Paragraph.builder().text(Text.from(message)).build()
             frame.renderWidget(content, chunks[1])
         } else {
-            val label = Paragraph.builder()
-                .text(Text.from("Enter file path:"))
-                .build()
+            val label =
+                Paragraph
+                    .builder()
+                    .text(Text.from("Enter file path:"))
+                    .build()
             frame.renderWidget(label, chunks[1])
 
-            val input = TextInput.builder()
-                .placeholder("/path/to/file.png")
-                .build()
+            val input =
+                TextInput
+                    .builder()
+                    .placeholder("/path/to/file.png")
+                    .build()
             frame.renderStatefulWidget(input, chunks[1], pathInputState)
         }
 
-        val help = Paragraph.builder()
-            .text(Text.from("Enter: Select/Continue | Esc: Back | t: Type path"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val help =
+            Paragraph
+                .builder()
+                .text(Text.from("Enter: Select/Continue | Esc: Back | t: Type path"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(help, chunks[2])
     }
 
-    override fun handleEvent(event: Any, runner: TuiRunner, state: AppState): AppState {
+    override fun handleEvent(
+        event: Any,
+        runner: TuiRunner,
+        state: AppState
+    ): AppState {
         if (event !is KeyEvent) return state
 
         return when {
@@ -75,11 +91,12 @@ class FileSelectionScreen : Screen {
             }
             event.isSelect() -> {
                 if (state.carrierFile != null) {
-                    val nextScreen = if (state.operation == Operation.EMBED) {
-                        ScreenType.PAYLOAD_INPUT
-                    } else {
-                        ScreenType.PASSWORD
-                    }
+                    val nextScreen =
+                        if (state.operation == Operation.EMBED) {
+                            ScreenType.PAYLOAD_INPUT
+                        } else {
+                            ScreenType.PASSWORD
+                        }
                     useTextInput = false
                     state.copy(currentScreen = nextScreen)
                 } else if (useTextInput) {

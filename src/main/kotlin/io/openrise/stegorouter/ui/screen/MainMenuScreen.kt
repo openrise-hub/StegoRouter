@@ -7,7 +7,6 @@ import dev.tamboui.terminal.Frame
 import dev.tamboui.text.Text
 import dev.tamboui.tui.TuiRunner
 import dev.tamboui.tui.event.KeyEvent
-import dev.tamboui.widgets.list.ListItem
 import dev.tamboui.widgets.list.ListState
 import dev.tamboui.widgets.list.ListWidget
 import dev.tamboui.widgets.paragraph.Paragraph
@@ -17,43 +16,58 @@ import io.openrise.stegorouter.ui.ScreenType
 
 class MainMenuScreen : Screen {
     private val listState = ListState()
-    private val menuItems = listOf(
-        "Embed payload into carrier",
-        "Extract payload from carrier",
-        "Batch operations",
-        "Settings",
-        "Quit"
-    )
+    private val menuItems =
+        listOf(
+            "Embed payload into carrier",
+            "Extract payload from carrier",
+            "Batch operations",
+            "Settings",
+            "Quit"
+        )
 
-    override fun render(frame: Frame, state: AppState) {
-        val chunks = Layout.vertical()
-            .constraints(
-                Constraint.length(3),
-                Constraint.min(0),
-                Constraint.length(3)
-            )
-            .split(frame.area())
+    override fun render(
+        frame: Frame,
+        state: AppState
+    ) {
+        val chunks =
+            Layout
+                .vertical()
+                .constraints(
+                    Constraint.length(3),
+                    Constraint.min(0),
+                    Constraint.length(3)
+                ).split(frame.area())
 
-        val title = Paragraph.builder()
-            .text(Text.from("StegoRouter - Steganography Tool"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val title =
+            Paragraph
+                .builder()
+                .text(Text.from("StegoRouter - Steganography Tool"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(title, chunks[0])
 
-        val list = ListWidget.builder()
-            .items(*menuItems.toTypedArray())
-            .highlightSymbol("> ")
-            .build()
+        val list =
+            ListWidget
+                .builder()
+                .items(*menuItems.toTypedArray())
+                .highlightSymbol("> ")
+                .build()
         frame.renderStatefulWidget(list, chunks[1], listState)
 
-        val help = Paragraph.builder()
-            .text(Text.from("Use arrows to navigate, Enter to select, q to quit"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val help =
+            Paragraph
+                .builder()
+                .text(Text.from("Use arrows to navigate, Enter to select, q to quit"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(help, chunks[2])
     }
 
-    override fun handleEvent(event: Any, runner: TuiRunner, state: AppState): AppState {
+    override fun handleEvent(
+        event: Any,
+        runner: TuiRunner,
+        state: AppState
+    ): AppState {
         if (event !is KeyEvent) return state
 
         return when {

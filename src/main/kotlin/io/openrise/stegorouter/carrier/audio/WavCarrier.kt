@@ -5,11 +5,15 @@ import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
 
 class WavCarrier : CarrierAlgorithm {
+    companion object {
+        private val RIFF_MAGIC = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+        private val WAVE_MAGIC = byteArrayOf(0x57, 0x41, 0x56, 0x45)
+    }
 
-    private val RIFF_MAGIC = byteArrayOf(0x52, 0x49, 0x46, 0x46)
-    private val WAVE_MAGIC = byteArrayOf(0x57, 0x41, 0x56, 0x45)
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 44) { "Invalid WAV file" }
         require(carrier.copyOfRange(0, 4).contentEquals(RIFF_MAGIC)) { "Invalid RIFF signature" }
         require(carrier.copyOfRange(8, 12).contentEquals(WAVE_MAGIC)) { "Invalid WAVE signature" }
@@ -27,7 +31,7 @@ class WavCarrier : CarrierAlgorithm {
         val dataSize = readIntLE(carrier, dataOffset + 4)
         val numSamples = dataSize / (bitsPerSample / 8)
 
-        val capacityBytes = numSamples
+        val capacityBytes = numSamples / 8
         BoundaryValidator.validateCapacity(payload.size, capacityBytes.toLong(), "WAV")
 
         val result = carrier.clone()
@@ -123,19 +127,27 @@ class WavCarrier : CarrierAlgorithm {
         return -1
     }
 
-    private fun readIntLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                ((data[offset + 2].toInt() and 0xFF) shl 16) or
-                ((data[offset + 3].toInt() and 0xFF) shl 24)
-    }
+    private fun readIntLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16) or
+            ((data[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun readShortLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8)
-    }
+    private fun readShortLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8)
 
-    private fun writeShortLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeShortLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
     }

@@ -19,7 +19,10 @@ object KeyDerivation {
         return salt
     }
 
-    fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
+    fun deriveKey(
+        password: String,
+        salt: ByteArray
+    ): SecretKeySpec {
         val generator = PKCS5S2ParametersGenerator(SHA256Digest())
         generator.init(password.toByteArray(Charsets.UTF_8), salt, ITERATION_COUNT)
         val keyBytes = (generator.generateDerivedParameters(KEY_LENGTH_BITS) as KeyParameter).key

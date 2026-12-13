@@ -4,11 +4,15 @@ import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
 
 class ExeCarrier : CarrierAlgorithm {
+    companion object {
+        private val EXE_MAGIC = byteArrayOf(0x4D, 0x5A)
+        private val STEGO_MAGIC = byteArrayOf(0x53, 0x54, 0x47, 0x52)
+    }
 
-    private val EXE_MAGIC = byteArrayOf(0x4D, 0x5A)
-    private val STEGO_MAGIC = byteArrayOf(0x53, 0x54, 0x47, 0x52)
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 2) { "Invalid EXE file" }
         require(carrier.copyOfRange(0, 2).contentEquals(EXE_MAGIC)) { "Invalid EXE signature" }
 
@@ -50,14 +54,20 @@ class ExeCarrier : CarrierAlgorithm {
 
     override fun supportedType(): FileType = FileType.EXE
 
-    private fun readIntLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                ((data[offset + 2].toInt() and 0xFF) shl 16) or
-                ((data[offset + 3].toInt() and 0xFF) shl 24)
-    }
+    private fun readIntLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16) or
+            ((data[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun writeIntLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeIntLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
         data[offset + 2] = (value shr 16).toByte()
