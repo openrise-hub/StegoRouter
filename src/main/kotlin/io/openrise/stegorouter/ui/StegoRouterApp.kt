@@ -90,15 +90,12 @@ class StegoRouterApp : Callable<Int> {
             return 1
         }
 
-        var pw = password
-        if (pw == null) {
-            val config = ConfigManager.load()
-            pw = config.defaultPassword
-            if (pw == null) {
-                System.err.println("Error: Password required (--password or set default in TUI)")
-                return 1
-            }
+        val passwordText = password
+        if (passwordText.isNullOrEmpty()) {
+            System.err.println("Error: Password required (--password)")
+            return 1
         }
+        val pw = passwordText.toCharArray()
 
         val payloadData =
             if (operation == Operation.EMBED) {
@@ -126,7 +123,12 @@ class StegoRouterApp : Callable<Int> {
             )
 
         val processingScreen = ProcessingScreen()
-        val result = processingScreen.processOperation(state)
+        val result =
+            try {
+                processingScreen.processOperation(state)
+            } finally {
+                state.clearSensitiveData()
+            }
 
         if (result.success) {
             println("Success: ${result.message}")

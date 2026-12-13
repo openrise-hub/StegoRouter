@@ -96,8 +96,13 @@ class ProcessingScreen : Screen {
         if (event is TickEvent && !processing) {
             processing = true
             startTime = System.currentTimeMillis()
-            val result = processOperation(state)
-            return state.copy(lastResult = result, currentScreen = ScreenType.RESULTS)
+            val result =
+                try {
+                    processOperation(state)
+                } finally {
+                    state.clearSensitiveData()
+                }
+            return state.copy(lastResult = result, password = null, payload = null, currentScreen = ScreenType.RESULTS)
         }
         return state
     }

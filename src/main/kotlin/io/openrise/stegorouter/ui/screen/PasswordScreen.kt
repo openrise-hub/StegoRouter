@@ -10,8 +10,8 @@ import dev.tamboui.tui.event.KeyEvent
 import dev.tamboui.widgets.input.TextInput
 import dev.tamboui.widgets.input.TextInputState
 import dev.tamboui.widgets.paragraph.Paragraph
+import io.openrise.stegorouter.crypto.KeyDerivation
 import io.openrise.stegorouter.ui.AppState
-import io.openrise.stegorouter.ui.ConfigManager
 import io.openrise.stegorouter.ui.Operation
 import io.openrise.stegorouter.ui.ScreenType
 
@@ -42,20 +42,11 @@ class PasswordScreen : Screen {
                 .build()
         frame.renderWidget(title, chunks[0])
 
-        val config = ConfigManager.load()
-        val hasDefault = config.defaultPassword != null
-        val statusText = if (hasDefault) "Using default password (Enter to use, or type new)" else "No default password set"
-        val status =
-            Paragraph
-                .builder()
-                .text(Text.from(statusText))
-                .build()
-        frame.renderWidget(status, chunks[1])
-
+        val labelText = if (confirmMode) "Confirm Password:" else "Password:"
         val label =
             Paragraph
                 .builder()
-                .text(Text.from("Password:"))
+                .text(Text.from(labelText))
                 .build()
         frame.renderWidget(label, chunks[1])
 
@@ -85,6 +76,10 @@ class PasswordScreen : Screen {
 
         return when {
             event.isCancel() -> {
+                confirmMode = false
+                passwordInputState.clear()
+                confirmInputState.clear()
+                state.password?.let { KeyDerivation.wipe(it) }
                 val prevScreen =
                     if (state.operation == Operation.EMBED) {
                         ScreenType.PAYLOAD_INPUT
@@ -94,34 +89,32 @@ class PasswordScreen : Screen {
                 state.copy(currentScreen = prevScreen, password = null)
             }
             event.isSelect() -> {
-                val password = passwordInputState.text()
-                val config = ConfigManager.load()
-
-                if (password.isEmpty() && config.defaultPassword != null) {
-                    state.copy(
-                        password = config.defaultPassword,
-                        currentScreen = if (state.operation == Operation.EMBED) ScreenType.OUTPUT_NAME else ScreenType.PROCESSING
-                    )
-                } else if (password.isNotEmpty()) {
-                    if (state.operation == Operation.EMBED && !confirmMode) {
-                        confirmMode = true
-                        state
-                    } else if (state.operation == Operation.EMBED && confirmMode) {
-                        val confirm = confirmInputState.text()
-                        if (password == confirm) {
-                            confirmMode = false
-                            state.copy(password = password, currentScreen = ScreenType.OUTPUT_NAME)
-                        } else {
-                            confirmMode = false
-                            passwordInputState.clear()
-                            confirmInputState.clear()
-                            state
-                        }
+                val passwordChars = passwordInputState.text().toCharArray()
+                if (passwordChars.isEmpty()) {
+                    state
+                } else if (state.operation == Operation.EMBED && !confirmMode) {
+                    KeyDerivation.wipe(passwordChars)
+                    confirmMode = true
+                    state
+                } else if (state.operation == Operation.EMBED && confirmMode) {
+                    val confirmChars = confirmInputState.text().toCharArray()
+                    val matched = passwordChars.contentEquals(confirmChars)
+                    KeyDerivation.wipe(confirmChars)
+                    confirmMode = false
+                    passwordInputState.clear()
+                    confirmInputState.clear()
+                    if (matched) {
+                        state.password?.let { KeyDerivation.wipe(it) }
+                        state.copy(password = passwordChars, currentScreen = ScreenType.OUTPUT_NAME)
                     } else {
-                        state.copy(password = password, currentScreen = ScreenType.PROCESSING)
+                        KeyDerivation.wipe(passwordChars)
+                        state
                     }
                 } else {
-                    state
+                    passwordInputState.clear()
+                    confirmInputState.clear()
+                    state.password?.let { KeyDerivation.wipe(it) }
+                    state.copy(password = passwordChars, currentScreen = ScreenType.PROCESSING)
                 }
             }
             else -> state

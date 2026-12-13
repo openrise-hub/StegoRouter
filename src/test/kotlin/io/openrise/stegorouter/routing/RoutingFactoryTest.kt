@@ -55,7 +55,12 @@ class RoutingFactoryTest {
         factory.register(bmpAlgorithm)
 
         val pngCarrier = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00)
-        val bmpCarrier = byteArrayOf(0x42, 0x4D, 0x00, 0x00, 0x00, 0x00)
+        val bmpCarrier =
+            ByteArray(54).apply {
+                this[0] = 0x42
+                this[1] = 0x4D
+                this[14] = 40
+            }
 
         assertSame(pngAlgorithm, factory.resolve(pngCarrier))
         assertSame(bmpAlgorithm, factory.resolve(bmpCarrier))
