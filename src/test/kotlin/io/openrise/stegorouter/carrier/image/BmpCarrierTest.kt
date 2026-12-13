@@ -2,10 +2,15 @@ package io.openrise.stegorouter.carrier.image
 
 import io.openrise.stegorouter.carrier.FileType
 import io.openrise.stegorouter.carrier.PayloadCapacityException
+import io.openrise.stegorouter.carrier.PayloadFraming
 import io.openrise.stegorouter.config.ImageStegoConfig
+import io.openrise.stegorouter.crypto.KdfParameters
+import io.openrise.stegorouter.payload.PayloadProcessor
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import javax.imageio.ImageIO
 
 class BmpCarrierTest {
     @Test
@@ -17,7 +22,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -30,7 +35,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -43,7 +48,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -56,7 +61,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -68,7 +73,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(*payload)
+        assertThat(extracted).isEqualTo(payload)
     }
 
     @Test
@@ -78,7 +83,7 @@ class BmpCarrierTest {
 
         val capacity = bmpCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isEqualTo(100L * 100 * 3 / 8)
+        assertThat(capacity).isEqualTo(100L * 100 * 3 / 8 - PayloadFraming.HEADER_SIZE)
     }
 
     @Test
@@ -88,7 +93,7 @@ class BmpCarrierTest {
 
         val capacity = bmpCarrier.calculateCapacity(carrier)
 
-        assertThat(capacity).isEqualTo(100L * 100 * 4 / 8)
+        assertThat(capacity).isEqualTo(100L * 100 * 4 / 8 - PayloadFraming.HEADER_SIZE)
     }
 
     @Test
@@ -127,6 +132,62 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
 
         assertThat(embedded).isNotEqualTo(carrier)
+    }
+
+    @Test
+    fun `full encrypted payload round trip and ImageIO validity`() {
+        val carrier = createMinimalBmp(40, 40, 24)
+        val password = "bmp-secret".toCharArray()
+        val secret = "Secret inside BMP!".toByteArray()
+        val prepared = PayloadProcessor.prepare(secret, password, KdfParameters(1024, 1, 1))
+
+        val bmpCarrier = BmpCarrier(ImageStegoConfig(lsbMode = LsbMode.MATCHING, bitsPerChannel = 2))
+        val embedded = bmpCarrier.embed(carrier, prepared)
+        val decoded = ImageIO.read(ByteArrayInputStream(embedded))
+        assertThat(decoded).isNotNull()
+        assertThat(decoded.width).isEqualTo(40)
+        assertThat(decoded.height).isEqualTo(40)
+
+        val extracted = bmpCarrier.extract(embedded)
+        val recovered = PayloadProcessor.recover(extracted, password)
+        assertThat(recovered).isEqualTo(secret)
+    }
+
+    @Test
+    fun `reject Int MIN_VALUE height, 1-bpp, and truncated BMP`() {
+        val bmpCarrier = BmpCarrier()
+
+        val minHeight = createMinimalBmp(10, 10, 24)
+        writeIntLE(minHeight, 22, Int.MIN_VALUE)
+        assertThatThrownBy { bmpCarrier.extract(minHeight) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        val oneBpp = createMinimalBmp(10, 10, 24)
+        writeShortLE(oneBpp, 28, 1)
+        assertThatThrownBy { bmpCarrier.calculateCapacity(oneBpp) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        val truncated = createMinimalBmp(10, 10, 24).copyOf(60)
+        assertThatThrownBy { bmpCarrier.embed(truncated, "hi".toByteArray()) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `support 32-bit BI_BITFIELDS and top-down negative height BMP`() {
+        val carrier = createMinimalBmp(16, 16, 32)
+        writeIntLE(carrier, 22, -16)
+        writeIntLE(carrier, 30, 3)
+
+        val payload = "bitfields-topdown".toByteArray()
+        val bmpCarrier = BmpCarrier()
+        val embedded = bmpCarrier.embed(carrier, payload)
+        assertThat(bmpCarrier.extract(embedded)).isEqualTo(payload)
+    }
+
+    @Test
+    fun `extract from unmodified BMP returns empty byte array`() {
+        val carrier = createMinimalBmp(10, 10, 24)
+        assertThat(BmpCarrier().extract(carrier)).isEmpty()
     }
 
     private fun createMinimalBmp(

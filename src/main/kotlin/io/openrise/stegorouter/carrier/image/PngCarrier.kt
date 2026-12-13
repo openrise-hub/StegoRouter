@@ -1,14 +1,18 @@
 package io.openrise.stegorouter.carrier.image
 
+import io.openrise.stegorouter.carrier.BinaryCodec
 import io.openrise.stegorouter.carrier.BoundaryValidator
 import io.openrise.stegorouter.carrier.FileType
+import io.openrise.stegorouter.carrier.PayloadFraming
 import io.openrise.stegorouter.config.ImageStegoConfig
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
 
 class PngCarrier(
     config: ImageStegoConfig = ImageStegoConfig()
@@ -28,138 +32,309 @@ class PngCarrier(
             )
     }
 
-    override fun embed(
-        carrier: ByteArray,
-        payload: ByteArray
-    ): ByteArray {
-        require(carrier.size >= 8) { "Invalid PNG file" }
-        require(carrier.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "Invalid PNG signature" }
-
-        val chunks = parseChunks(carrier)
-        val ihdr = chunks.first { it.type == "IHDR" }
-        val width = readInt(ihdr.data, 0)
-        val height = readInt(ihdr.data, 4)
-        val bitDepth = ihdr.data[8].toInt() and 0xFF
-        val colorType = ihdr.data[9].toInt() and 0xFF
-        val channels = getChannels(colorType)
-
-        require(bitDepth == 8) { "Only 8-bit PNG supported" }
-
-        val capacityBytes = calculateCapacityBits(width, height, channels) / 8
-        BoundaryValidator.validateCapacity(payload.size, capacityBytes, "PNG")
-
-        val idatChunks = chunks.filter { it.type == "IDAT" }
-        val compressedData = idatChunks.fold(ByteArray(0)) { acc, chunk -> acc + chunk.data }
-        val decompressed = decompress(compressedData)
-
-        val stride = width * channels + 1
-        val modified = embedWithFilters(decompressed, payload, stride, width, channels)
-
-        val recompressed = compress(modified)
-
-        val result = ByteArrayOutputStream()
-        result.write(PNG_SIGNATURE)
-
-        for (chunk in chunks) {
-            if (chunk.type == "IDAT") {
-                if (chunk == idatChunks.first()) {
-                    writeChunk(result, "IDAT", recompressed)
-                }
-            } else {
-                writeChunk(result, chunk.type, chunk.data)
-            }
-        }
-
-        return result.toByteArray()
-    }
-
-    override fun extract(carrier: ByteArray): ByteArray {
-        require(carrier.size >= 8) { "Invalid PNG file" }
-        require(carrier.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "Invalid PNG signature" }
-
-        val chunks = parseChunks(carrier)
-        val ihdr = chunks.first { it.type == "IHDR" }
-        val width = readInt(ihdr.data, 0)
-        val height = readInt(ihdr.data, 4)
-        val colorType = ihdr.data[9].toInt() and 0xFF
-        val channels = getChannels(colorType)
-
-        val idatChunks = chunks.filter { it.type == "IDAT" }
-        val compressedData = idatChunks.fold(ByteArray(0)) { acc, chunk -> acc + chunk.data }
-        val decompressed = decompress(compressedData)
-
-        val stride = width * channels + 1
-        val totalBits = width * height * channels * config.bitsPerChannel
-        val payloadSize = totalBits / 8
-
-        return extractWithFilters(decompressed, payloadSize, stride, width, channels)
-    }
-
-    override fun calculateCapacity(carrier: ByteArray): Long {
-        require(carrier.size >= 8) { "Invalid PNG file" }
-        require(carrier.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "Invalid PNG signature" }
-
-        val chunks = parseChunks(carrier)
-        val ihdr = chunks.first { it.type == "IHDR" }
-        val width = readInt(ihdr.data, 0)
-        val height = readInt(ihdr.data, 4)
-        val colorType = ihdr.data[9].toInt() and 0xFF
-        val channels = getChannels(colorType)
-
-        return calculateCapacityBits(width, height, channels) / 8
-    }
-
-    override fun supportedType(): FileType = FileType.PNG
-
-    private fun getChannels(colorType: Int): Int =
-        when (colorType) {
-            0 -> 1
-            2 -> 3
-            3 -> 1
-            4 -> 2
-            6 -> 4
-            else -> throw IllegalArgumentException("Unsupported color type: $colorType")
-        }
-
     private data class Chunk(
         val type: String,
         val data: ByteArray
     )
 
-    private fun parseChunks(data: ByteArray): List<Chunk> {
-        val chunks = mutableListOf<Chunk>()
-        var offset = 8
+    private data class PngHeader(
+        val width: Int,
+        val height: Int,
+        val channels: Int,
+        val expectedRawBytes: Int
+    )
 
-        while (offset < data.size) {
-            val length = readInt(data, offset)
-            val type = String(data, offset + 4, 4, Charsets.US_ASCII)
-            val chunkData = data.copyOfRange(offset + 8, offset + 8 + length)
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
+        val chunks = parseValidatedChunks(carrier)
+        val header = parseAndValidateHeader(chunks)
+        val capacityBytes = usableCapacityBytes(header)
+        BoundaryValidator.validateCapacity(payload.size, capacityBytes, "PNG")
+
+        val compressedIdat = assembleIdat(chunks)
+        val scanlines = decompress(compressedIdat, header.expectedRawBytes)
+        require(scanlines.size == header.expectedRawBytes) {
+            "Truncated or malformed PNG image stream"
+        }
+
+        val filterTypes = ByteArray(header.height)
+        val pixels = unfilterScanlines(scanlines, header.width, header.height, header.channels, filterTypes)
+        val framedPayload = PayloadFraming.frame(payload)
+        embedIntoPixels(pixels, framedPayload)
+
+        val refiltered = refilterScanlines(pixels, header.width, header.height, header.channels, filterTypes)
+        val recompressed = compress(refiltered)
+
+        val result = ByteArrayOutputStream()
+        result.write(PNG_SIGNATURE)
+        var wroteIdat = false
+        for (chunk in chunks) {
+            if (chunk.type == "IDAT") {
+                if (!wroteIdat) {
+                    writeChunk(result, "IDAT", recompressed)
+                    wroteIdat = true
+                }
+            } else {
+                writeChunk(result, chunk.type, chunk.data)
+            }
+        }
+        return result.toByteArray()
+    }
+
+    override fun extract(carrier: ByteArray): ByteArray {
+        val chunks = parseValidatedChunks(carrier)
+        val header = parseAndValidateHeader(chunks)
+        val rawCapacityBytes = rawCapacityBytes(header)
+        if (rawCapacityBytes < PayloadFraming.HEADER_SIZE) return ByteArray(0)
+
+        val compressedIdat = assembleIdat(chunks)
+        val scanlines = decompress(compressedIdat, header.expectedRawBytes)
+        require(scanlines.size == header.expectedRawBytes) {
+            "Truncated or malformed PNG image stream"
+        }
+
+        val pixels = unfilterScanlines(scanlines, header.width, header.height, header.channels, null)
+        val frameHeader = extractFromPixels(pixels, 0, PayloadFraming.HEADER_SIZE)
+        val payloadLength =
+            PayloadFraming.parsePayloadLength(frameHeader, rawCapacityBytes - PayloadFraming.HEADER_SIZE)
+                ?: return ByteArray(0)
+
+        return extractFromPixels(pixels, PayloadFraming.HEADER_SIZE, payloadLength)
+    }
+
+    override fun calculateCapacity(carrier: ByteArray): Long {
+        val chunks = parseValidatedChunks(carrier)
+        val header = parseAndValidateHeader(chunks)
+        return usableCapacityBytes(header)
+    }
+
+    override fun supportedType(): FileType = FileType.PNG
+
+    private fun rawCapacityBytes(header: PngHeader): Long =
+        calculateCapacityBits(header.width.toLong(), header.height.toLong(), header.channels) / 8L
+
+    private fun usableCapacityBytes(header: PngHeader): Long = maxOf(0L, rawCapacityBytes(header) - PayloadFraming.HEADER_SIZE)
+
+    private fun parseValidatedChunks(carrier: ByteArray): List<Chunk> {
+        require(carrier.size >= 8 && BinaryCodec.matchesAt(carrier, 0, PNG_SIGNATURE)) {
+            "Invalid PNG signature"
+        }
+
+        val chunks = mutableListOf<Chunk>()
+        var offset = 8L
+        val totalSize = carrier.size.toLong()
+
+        while (offset < totalSize) {
+            require(offset + 12L <= totalSize) { "Truncated PNG chunk header" }
+            val length = BinaryCodec.readIntBE(carrier, offset.toInt())
+            require(length >= 0) { "Invalid negative PNG chunk length: $length" }
+            val nextOffset = offset + 12L + length.toLong()
+            require(nextOffset <= totalSize) { "PNG chunk exceeds file bounds" }
+
+            val type = String(carrier, (offset + 4L).toInt(), 4, Charsets.US_ASCII)
+            val dataStart = (offset + 8L).toInt()
+            val chunkData = carrier.copyOfRange(dataStart, dataStart + length)
             chunks.add(Chunk(type, chunkData))
-            offset += 12 + length
+            offset = nextOffset
             if (type == "IEND") break
         }
 
         return chunks
     }
 
-    private fun readInt(
-        data: ByteArray,
-        offset: Int
-    ): Int =
-        ((data[offset].toInt() and 0xFF) shl 24) or
-            ((data[offset + 1].toInt() and 0xFF) shl 16) or
-            ((data[offset + 2].toInt() and 0xFF) shl 8) or
-            (data[offset + 3].toInt() and 0xFF)
+    private fun parseAndValidateHeader(chunks: List<Chunk>): PngHeader {
+        val ihdr =
+            chunks.firstOrNull { it.type == "IHDR" }
+                ?: throw IllegalArgumentException("PNG missing IHDR chunk")
+        require(ihdr.data.size == 13) { "Invalid PNG IHDR length: ${ihdr.data.size}" }
 
-    private fun writeInt(
-        data: ByteArray,
-        offset: Int,
-        value: Int
+        val width = BinaryCodec.readIntBE(ihdr.data, 0)
+        val height = BinaryCodec.readIntBE(ihdr.data, 4)
+        val bitDepth = ihdr.data[8].toInt() and 0xFF
+        val colorType = ihdr.data[9].toInt() and 0xFF
+        val compressionMethod = ihdr.data[10].toInt() and 0xFF
+        val filterMethod = ihdr.data[11].toInt() and 0xFF
+        val interlaceMethod = ihdr.data[12].toInt() and 0xFF
+
+        require(width > 0 && height > 0) { "Invalid PNG dimensions: ${width}x$height" }
+        require(bitDepth == 8) { "Only 8-bit PNG supported" }
+        require(compressionMethod == 0 && filterMethod == 0) { "Unsupported PNG compression or filter method" }
+        require(interlaceMethod == 0) { "Interlaced PNG is not supported" }
+
+        val channels =
+            when (colorType) {
+                0 -> 1
+                2 -> 3
+                4 -> 2
+                6 -> 4
+                else -> throw IllegalArgumentException("Unsupported PNG color type: $colorType")
+            }
+
+        val rowBytes = width.toLong() * channels.toLong()
+        val expectedRawBytesLong = height.toLong() * (rowBytes + 1L)
+        require(expectedRawBytesLong in 1L..MAX_DECOMPRESSED_IMAGE_BYTES.toLong()) {
+            "PNG image dimensions exceed maximum supported byte size"
+        }
+
+        return PngHeader(width, height, channels, expectedRawBytesLong.toInt())
+    }
+
+    private fun assembleIdat(chunks: List<Chunk>): ByteArray {
+        val output = ByteArrayOutputStream()
+        var found = false
+        for (chunk in chunks) {
+            if (chunk.type == "IDAT") {
+                output.write(chunk.data)
+                found = true
+            }
+        }
+        require(found) { "PNG missing IDAT chunk" }
+        return output.toByteArray()
+    }
+
+    private fun unfilterScanlines(
+        scanlines: ByteArray,
+        width: Int,
+        height: Int,
+        bpp: Int,
+        capturedFilterTypes: ByteArray?
+    ): ByteArray {
+        val rowBytes = width * bpp
+        val stride = rowBytes + 1
+        val pixels = ByteArray(height * rowBytes)
+
+        for (row in 0 until height) {
+            val scanlineStart = row * stride
+            val filterType = scanlines[scanlineStart].toInt() and 0xFF
+            capturedFilterTypes?.set(row, filterType.toByte())
+            val rowOutStart = row * rowBytes
+
+            for (col in 0 until rowBytes) {
+                val filtered = scanlines[scanlineStart + 1 + col].toInt() and 0xFF
+                val left = if (col >= bpp) pixels[rowOutStart + col - bpp].toInt() and 0xFF else 0
+                val up = if (row > 0) pixels[rowOutStart - rowBytes + col].toInt() and 0xFF else 0
+                val upLeft =
+                    if (row > 0 && col >= bpp) {
+                        pixels[rowOutStart - rowBytes + col - bpp].toInt() and 0xFF
+                    } else {
+                        0
+                    }
+
+                val recon =
+                    when (filterType) {
+                        0 -> filtered
+                        1 -> (filtered + left) and 0xFF
+                        2 -> (filtered + up) and 0xFF
+                        3 -> (filtered + ((left + up) ushr 1)) and 0xFF
+                        4 -> (filtered + paethPredictor(left, up, upLeft)) and 0xFF
+                        else -> throw IllegalArgumentException("Unsupported PNG scanline filter type: $filterType")
+                    }
+                pixels[rowOutStart + col] = recon.toByte()
+            }
+        }
+
+        return pixels
+    }
+
+    private fun refilterScanlines(
+        pixels: ByteArray,
+        width: Int,
+        height: Int,
+        bpp: Int,
+        filterTypes: ByteArray
+    ): ByteArray {
+        val rowBytes = width * bpp
+        val stride = rowBytes + 1
+        val scanlines = ByteArray(height * stride)
+
+        for (row in 0 until height) {
+            val filterType = filterTypes[row].toInt() and 0xFF
+            val scanlineStart = row * stride
+            val rowStart = row * rowBytes
+            scanlines[scanlineStart] = filterType.toByte()
+
+            for (col in 0 until rowBytes) {
+                val raw = pixels[rowStart + col].toInt() and 0xFF
+                val left = if (col >= bpp) pixels[rowStart + col - bpp].toInt() and 0xFF else 0
+                val up = if (row > 0) pixels[rowStart - rowBytes + col].toInt() and 0xFF else 0
+                val upLeft =
+                    if (row > 0 && col >= bpp) {
+                        pixels[rowStart - rowBytes + col - bpp].toInt() and 0xFF
+                    } else {
+                        0
+                    }
+
+                val filtered =
+                    when (filterType) {
+                        0 -> raw
+                        1 -> (raw - left) and 0xFF
+                        2 -> (raw - up) and 0xFF
+                        3 -> (raw - ((left + up) ushr 1)) and 0xFF
+                        4 -> (raw - paethPredictor(left, up, upLeft)) and 0xFF
+                        else -> raw
+                    }
+                scanlines[scanlineStart + 1 + col] = filtered.toByte()
+            }
+        }
+
+        return scanlines
+    }
+
+    private fun paethPredictor(
+        a: Int,
+        b: Int,
+        c: Int
+    ): Int {
+        val p = a + b - c
+        val pa = abs(p - a)
+        val pb = abs(p - b)
+        val pc = abs(p - c)
+        return when {
+            pa <= pb && pa <= pc -> a
+            pb <= pc -> b
+            else -> c
+        }
+    }
+
+    private fun embedIntoPixels(
+        pixels: ByteArray,
+        data: ByteArray
     ) {
-        data[offset] = (value shr 24).toByte()
-        data[offset + 1] = (value shr 16).toByte()
-        data[offset + 2] = (value shr 8).toByte()
-        data[offset + 3] = value.toByte()
+        var bitIndex = 0L
+        val bitsPerChannel = config.bitsPerChannel.toLong()
+        for (byte in data) {
+            for (bitPos in 7 downTo 0) {
+                val pixelIndex = (bitIndex / bitsPerChannel).toInt()
+                val channelBit = (bitIndex % bitsPerChannel).toInt()
+                val bit = (byte.toInt() ushr bitPos) and 1
+                pixels[pixelIndex] = modifyPixelValue(pixels[pixelIndex], bit, channelBit)
+                bitIndex++
+            }
+        }
+    }
+
+    private fun extractFromPixels(
+        pixels: ByteArray,
+        startByteOffset: Int,
+        length: Int
+    ): ByteArray {
+        val result = ByteArray(length)
+        val bitsPerChannel = config.bitsPerChannel.toLong()
+        var bitIndex = startByteOffset.toLong() * 8L
+        for (byteIndex in 0 until length) {
+            var currentByte = 0
+            for (bitPos in 0 until 8) {
+                val pixelIndex = (bitIndex / bitsPerChannel).toInt()
+                val channelBit = (bitIndex % bitsPerChannel).toInt()
+                val bit = extractBit(pixels[pixelIndex], channelBit)
+                currentByte = (currentByte shl 1) or bit
+                bitIndex++
+            }
+            result[byteIndex] = currentByte.toByte()
+        }
+        return result
     }
 
     private fun decompress(
@@ -175,7 +350,7 @@ class PngCarrier(
                 var bytesRead: Int
                 while (input.read(chunk).also { bytesRead = it } != -1) {
                     totalRead += bytesRead
-                    require(totalRead <= maxBytes) {
+                    require(totalRead <= maxBytes.toLong()) {
                         "PNG decompressed image data exceeds maximum allowed size of $maxBytes bytes"
                     }
                     output.write(chunk, 0, bytesRead)
@@ -206,95 +381,18 @@ class PngCarrier(
         data: ByteArray
     ) {
         val lengthBytes = ByteArray(4)
-        writeInt(lengthBytes, 0, data.size)
+        BinaryCodec.writeIntBE(lengthBytes, 0, data.size)
         output.write(lengthBytes)
 
         val typeBytes = type.toByteArray(Charsets.US_ASCII)
         output.write(typeBytes)
         output.write(data)
 
-        val crc = calculateCrc(typeBytes + data)
+        val crc32 = CRC32()
+        crc32.update(typeBytes)
+        crc32.update(data)
         val crcBytes = ByteArray(4)
-        writeInt(crcBytes, 0, crc)
+        BinaryCodec.writeIntBE(crcBytes, 0, crc32.value.toInt())
         output.write(crcBytes)
-    }
-
-    private fun calculateCrc(data: ByteArray): Int {
-        var crc = 0xFFFFFFFF.toInt()
-        for (byte in data) {
-            crc = crc xor (byte.toInt() and 0xFF)
-            for (i in 0 until 8) {
-                crc =
-                    if ((crc and 1) != 0) {
-                        (crc ushr 1) xor 0xEDB88320.toInt()
-                    } else {
-                        crc ushr 1
-                    }
-            }
-        }
-        return crc xor 0xFFFFFFFF.toInt()
-    }
-
-    private fun embedWithFilters(
-        data: ByteArray,
-        payload: ByteArray,
-        stride: Int,
-        width: Int,
-        channels: Int
-    ): ByteArray {
-        val result = data.clone()
-        var bitIndex = 0
-        val totalBits = payload.size * 8
-
-        for (byte in payload) {
-            for (bitPos in 7 downTo 0) {
-                if (bitIndex >= totalBits) break
-
-                val row = bitIndex / (width * channels * config.bitsPerChannel)
-                val pixelInRow = (bitIndex / config.bitsPerChannel) % (width * channels)
-                val channelBit = bitIndex % config.bitsPerChannel
-
-                val dataOffset = row * stride + 1 + pixelInRow
-
-                if (dataOffset < result.size) {
-                    val bit = ((byte.toInt() shr bitPos) and 1)
-                    result[dataOffset] = modifyPixelValue(result[dataOffset], bit, channelBit)
-                }
-                bitIndex++
-            }
-        }
-
-        return result
-    }
-
-    private fun extractWithFilters(
-        data: ByteArray,
-        payloadSize: Int,
-        stride: Int,
-        width: Int,
-        channels: Int
-    ): ByteArray {
-        val result = ByteArray(payloadSize)
-        var bitIndex = 0
-
-        for (byteIndex in result.indices) {
-            var byte = 0
-            for (bitPos in 7 downTo 0) {
-                val row = bitIndex / (width * channels * config.bitsPerChannel)
-                val pixelInRow = (bitIndex / config.bitsPerChannel) % (width * channels)
-                val channelBit = bitIndex % config.bitsPerChannel
-
-                val dataOffset = row * stride + 1 + pixelInRow
-
-                if (dataOffset < data.size) {
-                    val bit = extractBit(data[dataOffset], channelBit)
-                    byte = (byte shl 1) or bit
-                }
-                bitIndex++
-            }
-            result[byteIndex] = byte.toByte()
-        }
-
-        return result
     }
 }
