@@ -102,7 +102,7 @@ class FileSelectionScreen : Screen {
                 } else if (useTextInput) {
                     val path = pathInputState.text()
                     val file = File(path)
-                    if (file.exists()) {
+                    if (file.isFile) {
                         useTextInput = false
                         pathInputState.clear()
                         state.copy(carrierFile = file)

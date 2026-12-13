@@ -10,12 +10,14 @@ import dev.tamboui.tui.event.KeyEvent
 import dev.tamboui.widgets.input.TextInput
 import dev.tamboui.widgets.input.TextInputState
 import dev.tamboui.widgets.paragraph.Paragraph
+import io.openrise.stegorouter.engine.StegoEngine
+import io.openrise.stegorouter.engine.StegoResult
 import io.openrise.stegorouter.ui.AppState
 import io.openrise.stegorouter.ui.ScreenType
-import java.io.File
 
 class OutputNameScreen : Screen {
     private val outputInputState = TextInputState()
+    private var validationError: String? = null
 
     override fun render(
         frame: Frame,
@@ -39,12 +41,12 @@ class OutputNameScreen : Screen {
                 .build()
         frame.renderWidget(title, chunks[0])
 
-        val carrierName = state.carrierFile?.nameWithoutExtension ?: "output"
-        val suggestion = "${carrierName}_stego.${state.carrierFile?.extension ?: "bin"}"
+        val suggestion = suggestedFilename(state)
+        val infoText = validationError ?: "Suggested: $suggestion"
         val info =
             Paragraph
                 .builder()
-                .text(Text.from("Suggested: $suggestion"))
+                .text(Text.from(infoText))
                 .build()
         frame.renderWidget(info, chunks[1])
 
@@ -73,21 +75,31 @@ class OutputNameScreen : Screen {
 
         return when {
             event.isCancel() -> {
+                validationError = null
+                outputInputState.clear()
                 state.copy(currentScreen = ScreenType.PASSWORD, outputFile = null)
             }
             event.isSelect() -> {
-                val input = outputInputState.text()
-                val carrierName = state.carrierFile?.nameWithoutExtension ?: "output"
-                val extension = state.carrierFile?.extension ?: "bin"
-                val suggestion = "${carrierName}_stego.$extension"
-
-                val filename = if (input.isEmpty()) suggestion else input
-                val outputDir = state.outputDir
-                val outputFile = File(outputDir, filename)
-
-                state.copy(outputFile = outputFile, currentScreen = ScreenType.PROCESSING)
+                val input = outputInputState.text().trim()
+                val filename = input.ifEmpty { suggestedFilename(state) }
+                when (val resolved = StegoEngine.resolveOutputFile(state.outputDir, filename)) {
+                    is StegoResult.Success -> {
+                        validationError = null
+                        outputInputState.clear()
+                        state.copy(outputFile = resolved.value, currentScreen = ScreenType.PROCESSING)
+                    }
+                    is StegoResult.Failure -> {
+                        validationError = resolved.error.message
+                        state
+                    }
+                }
             }
             else -> state
         }
+    }
+
+    private fun suggestedFilename(state: AppState): String {
+        val carrierFile = state.carrierFile ?: return "output_stego.bin"
+        return StegoEngine.defaultEmbeddedOutputFile(carrierFile, state.outputDir).name
     }
 }

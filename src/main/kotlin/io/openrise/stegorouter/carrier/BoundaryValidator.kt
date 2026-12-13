@@ -1,7 +1,10 @@
 package io.openrise.stegorouter.carrier
 
 class PayloadCapacityException(
-    message: String
+    message: String,
+    val requiredBytes: Long = 0L,
+    val availableBytes: Long = 0L,
+    val carrierType: String = ""
 ) : RuntimeException(message)
 
 object BoundaryValidator {
@@ -15,7 +18,10 @@ object BoundaryValidator {
 
         if (payloadSize > capacityBytes) {
             throw PayloadCapacityException(
-                "Payload too large for $carrierType: $payloadSize bytes > $capacityBytes bytes capacity"
+                message = "Payload too large for $carrierType: $payloadSize bytes > $capacityBytes bytes capacity",
+                requiredBytes = payloadSize.toLong(),
+                availableBytes = capacityBytes,
+                carrierType = carrierType
             )
         }
     }
@@ -35,13 +41,4 @@ object BoundaryValidator {
         min: Int = 0,
         max: Int = 255
     ): Int = value.coerceIn(min, max)
-
-    fun clampSampleValue(
-        value: Int,
-        bitsPerSample: Int
-    ): Int {
-        val max = (1 shl (bitsPerSample - 1)) - 1
-        val min = -(1 shl (bitsPerSample - 1))
-        return value.coerceIn(min, max)
-    }
 }
