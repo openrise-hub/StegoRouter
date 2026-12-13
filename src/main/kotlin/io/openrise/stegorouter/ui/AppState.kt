@@ -16,7 +16,7 @@ data class AppState(
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other) return false
+        if (javaClass != other?.javaClass) return false
 
         other as AppState
 
@@ -25,7 +25,9 @@ data class AppState(
         if (payload != null) {
             if (other.payload == null) return false
             if (!payload.contentEquals(other.payload)) return false
-        } else if (other.payload != null) return false
+        } else if (other.payload != null) {
+            return false
+        }
         if (payloadSource != other.payloadSource) return false
         if (password != other.password) return false
         if (outputFile != other.outputFile) return false

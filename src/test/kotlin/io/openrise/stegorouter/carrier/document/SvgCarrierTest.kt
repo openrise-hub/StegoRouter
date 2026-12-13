@@ -7,7 +7,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class SvgCarrierTest {
-
     @Test
     fun `embed and extract with comments`() {
         val carrier = createMinimalSvg()
@@ -74,11 +73,14 @@ class SvgCarrierTest {
         assertThat(svgCarrier.supportedType()).isEqualTo(FileType.SVG)
     }
 
-    private fun createMinimalSvg(): String {
+    private fun createMinimalSvg(): ByteArray {
+        val elements =
+            (1..36).joinToString("\n") { i ->
+                """  <rect x="${i * 2}" y="${i * 3}" width="10" height="10" fill="blue"/>"""
+            }
         return """<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
-  <rect x="10" y="10" width="80" height="80" fill="blue"/>
-  <circle cx="50" cy="50" r="40" fill="red"/>
-</svg>"""
+$elements
+</svg>""".toByteArray()
     }
 }

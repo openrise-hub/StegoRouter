@@ -32,47 +32,67 @@ class ProcessingScreen : Screen {
     private var processing = false
     private var startTime = 0L
 
-    override fun render(frame: Frame, state: AppState) {
-        val chunks = Layout.vertical()
-            .constraints(
-                Constraint.length(3),
-                Constraint.length(3),
-                Constraint.length(3),
-                Constraint.min(0),
-                Constraint.length(3)
-            )
-            .split(frame.area())
+    override fun render(
+        frame: Frame,
+        state: AppState
+    ) {
+        val chunks =
+            Layout
+                .vertical()
+                .constraints(
+                    Constraint.length(3),
+                    Constraint.length(3),
+                    Constraint.length(3),
+                    Constraint.min(0),
+                    Constraint.length(3)
+                ).split(frame.area())
 
-        val title = Paragraph.builder()
-            .text(Text.from("Processing"))
-            .alignment(Alignment.CENTER)
-            .build()
+        val title =
+            Paragraph
+                .builder()
+                .text(Text.from("Processing"))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(title, chunks[0])
 
-        val statusWidget = Paragraph.builder()
-            .text(Text.from(status))
-            .build()
+        val statusWidget =
+            Paragraph
+                .builder()
+                .text(Text.from(status))
+                .build()
         frame.renderWidget(statusWidget, chunks[1])
 
-        val gauge = Gauge.builder()
-            .ratio(progress)
-            .label("${(progress * 100).toInt()}%")
-            .build()
+        val gauge =
+            Gauge
+                .builder()
+                .ratio(progress)
+                .label("${(progress * 100).toInt()}%")
+                .build()
         frame.renderWidget(gauge, chunks[2])
 
-        val details = Paragraph.builder()
-            .text(Text.from("Operation: ${if (state.operation == Operation.EMBED) "Embed" else "Extract"}\nCarrier: ${state.carrierFile?.name ?: "N/A"}"))
-            .build()
+        val opLabel = if (state.operation == Operation.EMBED) "Embed" else "Extract"
+        val carrierName = state.carrierFile?.name ?: "N/A"
+        val details =
+            Paragraph
+                .builder()
+                .text(Text.from("Operation: $opLabel\nCarrier: $carrierName"))
+                .build()
         frame.renderWidget(details, chunks[3])
 
-        val help = Paragraph.builder()
-            .text(Text.from("Please wait..."))
-            .alignment(Alignment.CENTER)
-            .build()
+        val help =
+            Paragraph
+                .builder()
+                .text(Text.from("Please wait..."))
+                .alignment(Alignment.CENTER)
+                .build()
         frame.renderWidget(help, chunks[4])
     }
 
-    override fun handleEvent(event: Any, runner: TuiRunner, state: AppState): AppState {
+    override fun handleEvent(
+        event: Any,
+        runner: TuiRunner,
+        state: AppState
+    ): AppState {
         if (event is TickEvent && !processing) {
             processing = true
             startTime = System.currentTimeMillis()
@@ -82,8 +102,8 @@ class ProcessingScreen : Screen {
         return state
     }
 
-    fun processOperation(state: AppState): OperationResult {
-        return try {
+    fun processOperation(state: AppState): OperationResult =
+        try {
             status = "Reading carrier file..."
             progress = 0.1
             val carrierData = state.carrierFile?.readBytes() ?: throw Exception("No carrier file")
@@ -96,11 +116,12 @@ class ProcessingScreen : Screen {
             progress = 0.3
             val algorithm = getAlgorithm(fileType)
 
-            val result = if (state.operation == Operation.EMBED) {
-                embed(algorithm, carrierData, state)
-            } else {
-                extract(algorithm, carrierData, state)
-            }
+            val result =
+                if (state.operation == Operation.EMBED) {
+                    embed(algorithm, carrierData, state)
+                } else {
+                    extract(algorithm, carrierData, state)
+                }
 
             progress = 1.0
             result
@@ -111,14 +132,17 @@ class ProcessingScreen : Screen {
                 timeElapsed = System.currentTimeMillis() - startTime
             )
         }
-    }
 
-    private fun embed(algorithm: io.openrise.stegorouter.carrier.CarrierAlgorithm, carrierData: ByteArray, state: AppState): OperationResult {
+    private fun embed(
+        algorithm: io.openrise.stegorouter.carrier.CarrierAlgorithm,
+        carrierData: ByteArray,
+        state: AppState
+    ): OperationResult {
         status = "Preparing payload..."
         progress = 0.4
 
-        val payload = state.payload ?: throw Exception("No payload")
-        val password = state.password ?: throw Exception("No password")
+        val payload = requireNotNull(state.payload) { "No payload" }
+        val password = requireNotNull(state.password) { "No password" }
 
         status = "Compressing and encrypting..."
         progress = 0.5
@@ -130,7 +154,7 @@ class ProcessingScreen : Screen {
 
         status = "Writing output file..."
         progress = 0.9
-        state.outputFile?.writeBytes(result) ?: throw Exception("No output file")
+        requireNotNull(state.outputFile) { "No output file" }.writeBytes(result)
 
         return OperationResult(
             success = true,
@@ -142,7 +166,11 @@ class ProcessingScreen : Screen {
         )
     }
 
-    private fun extract(algorithm: io.openrise.stegorouter.carrier.CarrierAlgorithm, carrierData: ByteArray, state: AppState): OperationResult {
+    private fun extract(
+        algorithm: io.openrise.stegorouter.carrier.CarrierAlgorithm,
+        carrierData: ByteArray,
+        state: AppState
+    ): OperationResult {
         status = "Extracting payload..."
         progress = 0.5
 
@@ -167,8 +195,8 @@ class ProcessingScreen : Screen {
         )
     }
 
-    private fun getAlgorithm(fileType: FileType): io.openrise.stegorouter.carrier.CarrierAlgorithm {
-        return when (fileType) {
+    private fun getAlgorithm(fileType: FileType): io.openrise.stegorouter.carrier.CarrierAlgorithm =
+        when (fileType) {
             FileType.PNG -> PngCarrier()
             FileType.BMP -> BmpCarrier()
             FileType.WAV -> WavCarrier()
@@ -178,5 +206,4 @@ class ProcessingScreen : Screen {
             FileType.EXE -> ExeCarrier()
             FileType.ELF -> ElfCarrier()
         }
-    }
 }

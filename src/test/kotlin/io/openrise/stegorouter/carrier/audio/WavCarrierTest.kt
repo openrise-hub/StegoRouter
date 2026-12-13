@@ -7,7 +7,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class WavCarrierTest {
-
     @Test
     fun `embed and extract with default config`() {
         val carrier = createMinimalWav(1000)
@@ -17,7 +16,7 @@ class WavCarrierTest {
         val embedded = wavCarrier.embed(carrier, payload)
         val extracted = wavCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -29,7 +28,7 @@ class WavCarrierTest {
         val embedded = wavCarrier.embed(carrier, payload)
         val extracted = wavCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -89,10 +88,13 @@ class WavCarrierTest {
         val embedded = wavCarrier.embed(carrier, payload)
         val extracted = wavCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
-    private fun createMinimalWav(numSamples: Int, numChannels: Int = 1): ByteArray {
+    private fun createMinimalWav(
+        numSamples: Int,
+        numChannels: Int = 1
+    ): ByteArray {
         val bitsPerSample = 16
         val sampleRate = 44100
         val byteRate = sampleRate * numChannels * bitsPerSample / 8
@@ -130,23 +132,30 @@ class WavCarrierTest {
         wav[39] = 0x61
         writeIntLE(wav, 40, dataSize)
 
-        for (i in 44 until fileSize) {
+        for (i in 44 until fileSize step 2) {
             val sample = ((i - 44) % 1000) - 500
             writeShortLE(wav, i, sample)
-            i++
         }
 
         return wav
     }
 
-    private fun writeIntLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeIntLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
         data[offset + 2] = (value shr 16).toByte()
         data[offset + 3] = (value shr 24).toByte()
     }
 
-    private fun writeShortLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeShortLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
     }

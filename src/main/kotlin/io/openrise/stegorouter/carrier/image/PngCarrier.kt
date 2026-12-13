@@ -13,12 +13,24 @@ import java.util.zip.InflaterInputStream
 class PngCarrier(
     config: ImageStegoConfig = ImageStegoConfig()
 ) : ImageCarrierAlgorithm(config) {
+    companion object {
+        private val PNG_SIGNATURE =
+            byteArrayOf(
+                0x89.toByte(),
+                0x50,
+                0x4E,
+                0x47,
+                0x0D,
+                0x0A,
+                0x1A,
+                0x0A
+            )
+    }
 
-    private val PNG_SIGNATURE = byteArrayOf(
-        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
-    )
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 8) { "Invalid PNG file" }
         require(carrier.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "Invalid PNG signature" }
 
@@ -98,16 +110,20 @@ class PngCarrier(
 
     override fun supportedType(): FileType = FileType.PNG
 
-    private fun getChannels(colorType: Int): Int = when (colorType) {
-        0 -> 1
-        2 -> 3
-        3 -> 1
-        4 -> 2
-        6 -> 4
-        else -> throw IllegalArgumentException("Unsupported color type: $colorType")
-    }
+    private fun getChannels(colorType: Int): Int =
+        when (colorType) {
+            0 -> 1
+            2 -> 3
+            3 -> 1
+            4 -> 2
+            6 -> 4
+            else -> throw IllegalArgumentException("Unsupported color type: $colorType")
+        }
 
-    private data class Chunk(val type: String, val data: ByteArray)
+    private data class Chunk(
+        val type: String,
+        val data: ByteArray
+    )
 
     private fun parseChunks(data: ByteArray): List<Chunk> {
         val chunks = mutableListOf<Chunk>()
@@ -125,14 +141,20 @@ class PngCarrier(
         return chunks
     }
 
-    private fun readInt(data: ByteArray, offset: Int): Int {
-        return ((data[offset].toInt() and 0xFF) shl 24) or
-                ((data[offset + 1].toInt() and 0xFF) shl 16) or
-                ((data[offset + 2].toInt() and 0xFF) shl 8) or
-                (data[offset + 3].toInt() and 0xFF)
-    }
+    private fun readInt(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        ((data[offset].toInt() and 0xFF) shl 24) or
+            ((data[offset + 1].toInt() and 0xFF) shl 16) or
+            ((data[offset + 2].toInt() and 0xFF) shl 8) or
+            (data[offset + 3].toInt() and 0xFF)
 
-    private fun writeInt(data: ByteArray, offset: Int, value: Int) {
+    private fun writeInt(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = (value shr 24).toByte()
         data[offset + 1] = (value shr 16).toByte()
         data[offset + 2] = (value shr 8).toByte()
@@ -154,7 +176,11 @@ class PngCarrier(
         return output.toByteArray()
     }
 
-    private fun writeChunk(output: ByteArrayOutputStream, type: String, data: ByteArray) {
+    private fun writeChunk(
+        output: ByteArrayOutputStream,
+        type: String,
+        data: ByteArray
+    ) {
         val lengthBytes = ByteArray(4)
         writeInt(lengthBytes, 0, data.size)
         output.write(lengthBytes)
@@ -174,11 +200,12 @@ class PngCarrier(
         for (byte in data) {
             crc = crc xor (byte.toInt() and 0xFF)
             for (i in 0 until 8) {
-                crc = if ((crc and 1) != 0) {
-                    (crc ushr 1) xor 0xEDB88320.toInt()
-                } else {
-                    crc ushr 1
-                }
+                crc =
+                    if ((crc and 1) != 0) {
+                        (crc ushr 1) xor 0xEDB88320.toInt()
+                    } else {
+                        crc ushr 1
+                    }
             }
         }
         return crc xor 0xFFFFFFFF.toInt()

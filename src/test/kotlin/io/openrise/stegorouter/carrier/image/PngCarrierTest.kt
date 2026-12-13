@@ -11,7 +11,6 @@ import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 
 class PngCarrierTest {
-
     @Test
     fun `embed and extract with default config`() {
         val carrier = createMinimalPng(10, 10, 3)
@@ -21,7 +20,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -34,7 +33,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -47,7 +46,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -60,7 +59,7 @@ class PngCarrierTest {
         val embedded = pngCarrier.embed(carrier, payload)
         val extracted = pngCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -122,7 +121,11 @@ class PngCarrierTest {
         assertThat(embedded).isNotEqualTo(carrier)
     }
 
-    private fun createMinimalPng(width: Int, height: Int, channels: Int): ByteArray {
+    private fun createMinimalPng(
+        width: Int,
+        height: Int,
+        channels: Int
+    ): ByteArray {
         val output = ByteArrayOutputStream()
 
         output.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
@@ -146,7 +149,11 @@ class PngCarrierTest {
         return output.toByteArray()
     }
 
-    private fun createImageData(width: Int, height: Int, channels: Int): ByteArray {
+    private fun createImageData(
+        width: Int,
+        height: Int,
+        channels: Int
+    ): ByteArray {
         val rowSize = width * channels + 1
         val data = ByteArray(rowSize * height)
 
@@ -169,7 +176,11 @@ class PngCarrierTest {
         return output.toByteArray()
     }
 
-    private fun writeChunk(output: ByteArrayOutputStream, type: String, data: ByteArray) {
+    private fun writeChunk(
+        output: ByteArrayOutputStream,
+        type: String,
+        data: ByteArray
+    ) {
         val lengthBytes = ByteArray(4)
         writeInt(lengthBytes, 0, data.size)
         output.write(lengthBytes)
@@ -184,7 +195,11 @@ class PngCarrierTest {
         output.write(crcBytes)
     }
 
-    private fun writeInt(data: ByteArray, offset: Int, value: Int) {
+    private fun writeInt(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = (value shr 24).toByte()
         data[offset + 1] = (value shr 16).toByte()
         data[offset + 2] = (value shr 8).toByte()
@@ -196,11 +211,12 @@ class PngCarrierTest {
         for (byte in data) {
             crc = crc xor (byte.toInt() and 0xFF)
             for (i in 0 until 8) {
-                crc = if ((crc and 1) != 0) {
-                    (crc ushr 1) xor 0xEDB88320.toInt()
-                } else {
-                    crc ushr 1
-                }
+                crc =
+                    if ((crc and 1) != 0) {
+                        (crc ushr 1) xor 0xEDB88320.toInt()
+                    } else {
+                        crc ushr 1
+                    }
             }
         }
         return crc xor 0xFFFFFFFF.toInt()

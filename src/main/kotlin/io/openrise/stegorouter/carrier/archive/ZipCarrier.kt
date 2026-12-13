@@ -9,12 +9,16 @@ import java.io.ByteArrayOutputStream
 class ZipCarrier(
     private val config: ZipStegoConfig = ZipStegoConfig()
 ) : CarrierAlgorithm {
+    companion object {
+        private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        private val EOCD_MAGIC = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
+        private const val STEGO_HEADER_ID = 0x5352
+    }
 
-    private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-    private val EOCD_MAGIC = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
-    private val STEGO_HEADER_ID = 0x5352
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 22) { "Invalid ZIP file" }
         require(carrier.copyOfRange(0, 4).contentEquals(ZIP_MAGIC)) { "Invalid ZIP signature" }
 
@@ -76,7 +80,11 @@ class ZipCarrier(
         return -1
     }
 
-    private fun embedInComment(carrier: ByteArray, payload: ByteArray, eocdOffset: Int): ByteArray {
+    private fun embedInComment(
+        carrier: ByteArray,
+        payload: ByteArray,
+        eocdOffset: Int
+    ): ByteArray {
         val result = carrier.copyOfRange(0, eocdOffset + 22)
 
         val payloadWithLength = ByteArray(4 + payload.size)
@@ -88,7 +96,10 @@ class ZipCarrier(
         return result + payloadWithLength
     }
 
-    private fun extractFromComment(carrier: ByteArray, eocdOffset: Int): ByteArray {
+    private fun extractFromComment(
+        carrier: ByteArray,
+        eocdOffset: Int
+    ): ByteArray {
         val commentLength = readShortLE(carrier, eocdOffset + 20)
         if (commentLength < 4) return ByteArray(0)
 
@@ -101,8 +112,11 @@ class ZipCarrier(
         return carrier.copyOfRange(commentStart + 4, commentStart + 4 + payloadLength)
     }
 
-    private fun embedInExtraField(carrier: ByteArray, payload: ByteArray): ByteArray {
-        val localHeaderOffset = 4
+    private fun embedInExtraField(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
+        val localHeaderOffset = 0
 
         val fileNameLength = readShortLE(carrier, localHeaderOffset + 26)
         val existingExtraFieldLength = readShortLE(carrier, localHeaderOffset + 28)
@@ -131,7 +145,7 @@ class ZipCarrier(
     }
 
     private fun extractFromExtraField(carrier: ByteArray): ByteArray {
-        var offset = 4
+        var offset = 0
 
         while (offset < carrier.size - 30) {
             if (!carrier.copyOfRange(offset, offset + 4).contentEquals(ZIP_MAGIC)) break
@@ -160,7 +174,11 @@ class ZipCarrier(
         return ByteArray(0)
     }
 
-    private fun embedInBoth(carrier: ByteArray, payload: ByteArray, eocdOffset: Int): ByteArray {
+    private fun embedInBoth(
+        carrier: ByteArray,
+        payload: ByteArray,
+        eocdOffset: Int
+    ): ByteArray {
         val halfSize = payload.size / 2
         val firstHalf = payload.copyOfRange(0, halfSize)
         val secondHalf = payload.copyOfRange(halfSize, payload.size)
@@ -171,7 +189,7 @@ class ZipCarrier(
     }
 
     private fun calculateExtraFieldCapacity(carrier: ByteArray): Long {
-        var offset = 4
+        var offset = 0
         var totalCapacity = 0L
 
         while (offset < carrier.size - 30) {
@@ -188,26 +206,38 @@ class ZipCarrier(
         return totalCapacity
     }
 
-    private fun readIntLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                ((data[offset + 2].toInt() and 0xFF) shl 16) or
-                ((data[offset + 3].toInt() and 0xFF) shl 24)
-    }
+    private fun readIntLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16) or
+            ((data[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun readShortLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8)
-    }
+    private fun readShortLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8)
 
-    private fun writeIntLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeIntLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
         data[offset + 2] = (value shr 16).toByte()
         data[offset + 3] = (value shr 24).toByte()
     }
 
-    private fun writeShortLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeShortLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
     }

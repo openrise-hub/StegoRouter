@@ -2,7 +2,6 @@ package io.openrise.stegorouter.compression
 
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class GzipCompressorTest {

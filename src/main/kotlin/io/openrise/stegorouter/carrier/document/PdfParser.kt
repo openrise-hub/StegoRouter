@@ -35,16 +35,20 @@ class PdfParser {
 
         val trailerStart = text.indexOf("trailer")
         val trailerEnd = text.indexOf("startxref")
-        val trailer = if (trailerStart >= 0 && trailerEnd > trailerStart) {
-            data.copyOfRange(trailerStart, trailerEnd)
-        } else {
-            ByteArray(0)
-        }
+        val trailer =
+            if (trailerStart >= 0 && trailerEnd > trailerStart) {
+                data.copyOfRange(trailerStart, trailerEnd)
+            } else {
+                ByteArray(0)
+            }
 
         return PdfStructure(version, objects, xrefOffset, trailer)
     }
 
-    fun rebuild(structure: PdfStructure, modifications: Map<Int, ByteArray>): ByteArray {
+    fun rebuild(
+        structure: PdfStructure,
+        modifications: Map<Int, ByteArray>
+    ): ByteArray {
         val output = ByteArrayOutputStream()
 
         output.write("%PDF-${structure.version}\n".toByteArray(Charsets.ISO_8859_1))
@@ -80,7 +84,10 @@ class PdfParser {
         return output.toByteArray()
     }
 
-    private fun parseObjects(data: ByteArray, text: String): List<PdfObject> {
+    private fun parseObjects(
+        data: ByteArray,
+        text: String
+    ): List<PdfObject> {
         val objects = mutableListOf<PdfObject>()
         val pattern = Regex("""(\d+)\s+(\d+)\s+obj""")
 

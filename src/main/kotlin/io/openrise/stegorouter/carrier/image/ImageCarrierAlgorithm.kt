@@ -7,8 +7,10 @@ import io.openrise.stegorouter.config.ImageStegoConfig
 abstract class ImageCarrierAlgorithm(
     protected val config: ImageStegoConfig = ImageStegoConfig()
 ) : CarrierAlgorithm {
-
-    protected fun embedBits(pixels: ByteArray, payload: ByteArray): ByteArray {
+    protected fun embedBits(
+        pixels: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         val result = pixels.clone()
         var bitIndex = 0
         val totalBits = payload.size * 8
@@ -31,7 +33,10 @@ abstract class ImageCarrierAlgorithm(
         return result
     }
 
-    protected fun extractBits(pixels: ByteArray, payloadSize: Int): ByteArray {
+    protected fun extractBits(
+        pixels: ByteArray,
+        payloadSize: Int
+    ): ByteArray {
         val result = ByteArray(payloadSize)
         var bitIndex = 0
 
@@ -53,36 +58,45 @@ abstract class ImageCarrierAlgorithm(
         return result
     }
 
-    protected fun modifyPixelValue(pixel: Byte, bit: Int, channelBit: Int): Byte {
+    protected fun modifyPixelValue(
+        pixel: Byte,
+        bit: Int,
+        channelBit: Int
+    ): Byte {
         val value = pixel.toInt() and 0xFF
-        val mask = (1 shl config.bitsPerChannel) - 1
         val shift = channelBit
 
-        val modified = when (config.lsbMode) {
-            LsbMode.REPLACEMENT -> {
-                val cleared = value and (mask.inv() shl shift)
-                cleared or ((bit and mask) shl shift)
-            }
-            LsbMode.MATCHING -> {
-                val currentBit = (value shr shift) and 1
-                if (currentBit != bit) {
-                    val delta = if (value < 128) 1 else -1
-                    value + delta
-                } else {
-                    value
+        val modified =
+            when (config.lsbMode) {
+                LsbMode.REPLACEMENT -> {
+                    val cleared = value and (1 shl shift).inv()
+                    cleared or ((bit and 1) shl shift)
+                }
+                LsbMode.MATCHING -> {
+                    val currentBit = (value shr shift) and 1
+                    if (currentBit != bit) {
+                        val delta = if (value < 128) 1 else -1
+                        value + delta
+                    } else {
+                        value
+                    }
                 }
             }
-        }
 
         return BoundaryValidator.clampPixelValue(modified).toByte()
     }
 
-    protected fun extractBit(pixel: Byte, channelBit: Int): Int {
+    protected fun extractBit(
+        pixel: Byte,
+        channelBit: Int
+    ): Int {
         val value = pixel.toInt() and 0xFF
         return (value shr channelBit) and 1
     }
 
-    protected fun calculateCapacityBits(width: Int, height: Int, channels: Int): Long {
-        return width.toLong() * height * channels * config.bitsPerChannel
-    }
+    protected fun calculateCapacityBits(
+        width: Int,
+        height: Int,
+        channels: Int
+    ): Long = width.toLong() * height * channels * config.bitsPerChannel
 }

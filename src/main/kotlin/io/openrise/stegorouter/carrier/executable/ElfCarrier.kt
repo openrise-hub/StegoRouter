@@ -4,11 +4,15 @@ import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
 
 class ElfCarrier : CarrierAlgorithm {
+    companion object {
+        private val ELF_MAGIC = byteArrayOf(0x7F, 0x45, 0x4C, 0x46)
+        private val STEGO_MAGIC = byteArrayOf(0x53, 0x54, 0x47, 0x52)
+    }
 
-    private val ELF_MAGIC = byteArrayOf(0x7F, 0x45, 0x4C, 0x46)
-    private val STEGO_MAGIC = byteArrayOf(0x53, 0x54, 0x47, 0x52)
-
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         require(carrier.size >= 4) { "Invalid ELF file" }
         require(carrier.copyOfRange(0, 4).contentEquals(ELF_MAGIC)) { "Invalid ELF signature" }
 
@@ -50,14 +54,20 @@ class ElfCarrier : CarrierAlgorithm {
 
     override fun supportedType(): FileType = FileType.ELF
 
-    private fun readIntLE(data: ByteArray, offset: Int): Int {
-        return (data[offset].toInt() and 0xFF) or
-                ((data[offset + 1].toInt() and 0xFF) shl 8) or
-                ((data[offset + 2].toInt() and 0xFF) shl 16) or
-                ((data[offset + 3].toInt() and 0xFF) shl 24)
-    }
+    private fun readIntLE(
+        data: ByteArray,
+        offset: Int
+    ): Int =
+        (data[offset].toInt() and 0xFF) or
+            ((data[offset + 1].toInt() and 0xFF) shl 8) or
+            ((data[offset + 2].toInt() and 0xFF) shl 16) or
+            ((data[offset + 3].toInt() and 0xFF) shl 24)
 
-    private fun writeIntLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeIntLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
         data[offset + 2] = (value shr 16).toByte()

@@ -5,11 +5,16 @@ import io.openrise.stegorouter.carrier.CarrierAlgorithm
 import io.openrise.stegorouter.carrier.FileType
 
 class PdfCarrier : CarrierAlgorithm {
-
     private val parser = PdfParser()
-    private val PAYLOAD_MARKER = "/StegoRouter"
 
-    override fun embed(carrier: ByteArray, payload: ByteArray): ByteArray {
+    companion object {
+        private const val PAYLOAD_MARKER = "/StegoRouter"
+    }
+
+    override fun embed(
+        carrier: ByteArray,
+        payload: ByteArray
+    ): ByteArray {
         val text = String(carrier, Charsets.ISO_8859_1)
         require(text.startsWith("%PDF-")) { "Invalid PDF file" }
 
@@ -19,7 +24,7 @@ class PdfCarrier : CarrierAlgorithm {
         BoundaryValidator.validateCapacity(payload.size, capacityBytes, "PDF")
 
         val encoded = payload.joinToString("") { String.format("%02x", it) }
-        val payloadDict = "<< $PAYLOAD_MARKER <${encoded}> >>"
+        val payloadDict = "<< $PAYLOAD_MARKER <$encoded> >>"
 
         val modifications = mutableMapOf<Int, ByteArray>()
 
@@ -54,9 +59,10 @@ class PdfCarrier : CarrierAlgorithm {
         require(text.startsWith("%PDF-")) { "Invalid PDF file" }
 
         val structure = parser.parse(carrier)
-        val streamCount = structure.objects.count { obj ->
-            String(obj.content, Charsets.ISO_8859_1).contains("stream")
-        }
+        val streamCount =
+            structure.objects.count { obj ->
+                String(obj.content, Charsets.ISO_8859_1).contains("stream")
+            }
 
         return 65535L + streamCount * 1024
     }

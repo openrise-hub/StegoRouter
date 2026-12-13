@@ -10,7 +10,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class ZipCarrierTest {
-
     @Test
     fun `embed and extract with comment mode`() {
         val carrier = createMinimalZip()

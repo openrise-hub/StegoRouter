@@ -9,8 +9,8 @@ object ConfigManager {
     private val configFile = File(System.getProperty("user.home"), ".stegorouter.json")
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
-    fun load(): AppConfig {
-        return try {
+    fun load(): AppConfig =
+        try {
             if (configFile.exists()) {
                 gson.fromJson(configFile.readText(), AppConfig::class.java) ?: AppConfig()
             } else {
@@ -19,7 +19,6 @@ object ConfigManager {
         } catch (e: Exception) {
             AppConfig()
         }
-    }
 
     fun save(config: AppConfig) {
         try {

@@ -8,7 +8,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class BmpCarrierTest {
-
     @Test
     fun `embed and extract with default config`() {
         val carrier = createMinimalBmp(10, 10, 24)
@@ -18,7 +17,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -31,7 +30,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -44,7 +43,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -57,7 +56,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -69,7 +68,7 @@ class BmpCarrierTest {
         val embedded = bmpCarrier.embed(carrier, payload)
         val extracted = bmpCarrier.extract(embedded)
 
-        assertThat(extracted).startsWith(payload)
+        assertThat(extracted).startsWith(*payload)
     }
 
     @Test
@@ -130,7 +129,11 @@ class BmpCarrierTest {
         assertThat(embedded).isNotEqualTo(carrier)
     }
 
-    private fun createMinimalBmp(width: Int, height: Int, bitsPerPixel: Int): ByteArray {
+    private fun createMinimalBmp(
+        width: Int,
+        height: Int,
+        bitsPerPixel: Int
+    ): ByteArray {
         val channels = bitsPerPixel / 8
         val rowSize = ((width * channels + 3) / 4) * 4
         val pixelDataSize = rowSize * height
@@ -158,14 +161,22 @@ class BmpCarrierTest {
         return bmp
     }
 
-    private fun writeIntLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeIntLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
         data[offset + 2] = (value shr 16).toByte()
         data[offset + 3] = (value shr 24).toByte()
     }
 
-    private fun writeShortLE(data: ByteArray, offset: Int, value: Int) {
+    private fun writeShortLE(
+        data: ByteArray,
+        offset: Int,
+        value: Int
+    ) {
         data[offset] = value.toByte()
         data[offset + 1] = (value shr 8).toByte()
     }
